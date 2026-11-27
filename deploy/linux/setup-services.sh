@@ -3,7 +3,15 @@ set -euo pipefail
 
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 node_bin="$(command -v node)"
-unit_dir="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
+if [[ "$(id -u)" -eq 0 ]]; then
+  unit_dir="/etc/systemd/system"
+  wanted_by="multi-user.target"
+  systemctl_cmd=(systemctl)
+else
+  unit_dir="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
+  wanted_by="default.target"
+  systemctl_cmd=(systemctl --user)
+fi
 dsh_home="$root/.dsh"
 dsh_bin="$root/dsh-app/node_modules/@deepseek-ai/dsh/lib/bin.js"
 
@@ -35,7 +43,7 @@ Restart=on-failure
 RestartSec=5
 
 [Install]
-WantedBy=default.target
+WantedBy=$wanted_by
 EOF
 
 cat > "$unit_dir/nimuqdock-bridge.service" <<EOF
@@ -53,9 +61,9 @@ Restart=on-failure
 RestartSec=5
 
 [Install]
-WantedBy=default.target
+WantedBy=$wanted_by
 EOF
 
-systemctl --user daemon-reload
-echo '已写入 systemd 用户服务。配置 SnowLuma 与 DSH 凭据后执行：'
-echo '  systemctl --user enable --now nimuqdock-dsh-web.service nimuqdock-bridge.service'
+"${systemctl_cmd[@]}" daemon-reload
+echo '已写入 systemd 服务。配置 SnowLuma 与 DSH 凭据后执行：'
+echo "  ${systemctl_cmd[*]} enable --now nimuqdock-dsh-web.service nimuqdock-bridge.service"

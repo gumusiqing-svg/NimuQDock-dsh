@@ -23,7 +23,7 @@ chmod 600 config.json
 
 修改 `config.json`：填写 `ownerQQ`、`allow.private` / `allow.groups`；`onebot.wsUrl` 和 `onebot.httpUrl` 默认指向宿主机的 `127.0.0.1:3001` / `127.0.0.1:3000`。若 SnowLuma 配了 OneBot 令牌，`onebot.accessToken` 必须一致。不要把真实配置提交到 Git。
 
-`node install.mjs` 只安装便携 DSH，不启动服务。运行一次 `bash deploy/linux/setup-services.sh`，它会安装本项目的 DSH preset/MCP，并为当前用户生成两个 systemd 服务。先启动 DSH、通过 SSH 隧道打开其 Web UI 配置可用的模型与 API 凭据，再启动桥接：
+`node install.mjs` 只安装便携 DSH，不启动服务。运行一次 `bash deploy/linux/setup-services.sh`，它会安装本项目的 DSH preset/MCP，并生成两个 systemd 服务：root 用户使用系统级服务，普通用户使用用户级服务。先启动 DSH、通过 SSH 隧道打开其 Web UI 配置可用的模型与 API 凭据，再启动桥接。下面以普通用户为例；root 用户去掉 `--user`：
 
 ```bash
 bash deploy/linux/setup-services.sh
