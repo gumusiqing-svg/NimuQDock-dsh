@@ -47,6 +47,7 @@ async function resolveDshBaseUrl(configured) {
     } catch { return false; }
   };
   if (await probe(configured)) return configured;
+  if (process.platform !== 'win32') return configured;
   const pids = new Set();
   try {
     const out = execFileSync('tasklist', ['/FO', 'CSV', '/NH'], { encoding: 'utf8' });

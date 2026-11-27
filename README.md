@@ -16,6 +16,8 @@
 
 [**中文**](README.md) · [**English**](README.en.md)
 
+Linux 服务器部署：[SnowLuma Docker + DSH + 桥接指南](deploy/linux/README.md)。
+
 </div>
 
 > 由 [Nimu Studio](https://nimustudio.cn) 维护 · 官网 [nimustudio.cn](https://nimustudio.cn)

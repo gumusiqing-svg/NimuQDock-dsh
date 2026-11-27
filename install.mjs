@@ -11,8 +11,8 @@ const divider = () => console.log('─'.repeat(56));
 
 function checkNode() {
   const major = Number(process.versions.node.split('.')[0]);
-  if (major >= 18) return true;
-  console.log(`❌ Node.js 版本过低（当前 ${process.versions.node}），需要 18+。`);
+  if (major > 22 || (major === 22 && Number(process.versions.node.split('.')[1]) >= 13)) return true;
+  console.log(`❌ Node.js 版本过低（当前 ${process.versions.node}），需要 22.13+。`);
   return false;
 }
 
@@ -38,10 +38,15 @@ async function main() {
 
   console.log('\n✅ 组件安装完成！');
   console.log('  · 全部内容都在本目录，卸载只需删除目录（或运行 uninstall.bat）。');
-  console.log('  · 按 snowluma/README.md 配好 SnowLuma，再运行 start.bat。');
+  console.log(`  · 按 snowluma/README.md 配好 SnowLuma，再运行 ${process.platform === 'win32' ? 'start.bat' : './start.sh'}。`);
   console.log('  · 想要更自然的接话判断，可双击 install-model.bat 下载模型（可选）。');
 
-  // 装完直接接着启动（保持命令行体验）
+  if (process.platform !== 'win32') {
+    console.log('  · Linux 请先配置 SnowLuma 和 config.json，然后运行 ./start.sh 或 systemd 服务。');
+    return;
+  }
+
+  // 装完直接接着启动（保持 Windows 命令行体验）
   let go = false;
   if (process.stdin.isTTY) {
     try {

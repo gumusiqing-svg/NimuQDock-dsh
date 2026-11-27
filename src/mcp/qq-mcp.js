@@ -709,7 +709,7 @@ async function curlText(url, { method = 'GET', form = null, timeoutSec = 15, max
     for (const [k, v] of Object.entries(form)) args.push('--data-urlencode', `${k}=${v}`);
   }
   args.push(url);
-  const { stdout } = await execFileAsync('curl.exe', args, { maxBuffer: maxBytes, windowsHide: true, encoding: 'utf8' });
+  const { stdout } = await execFileAsync(process.platform === 'win32' ? 'curl.exe' : 'curl', args, { maxBuffer: maxBytes, windowsHide: true, encoding: 'utf8' });
   return stdout;
 }
 
@@ -719,6 +719,7 @@ const CHROME_CANDIDATES = [
   'C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe',
   'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe',
   'C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe',
+  '/usr/bin/chromium', '/usr/bin/chromium-browser', '/usr/bin/google-chrome', '/usr/bin/microsoft-edge',
 ];
 const MEDIA_DIR = path.join(__dirname, '..', '..', 'state', 'media');
 

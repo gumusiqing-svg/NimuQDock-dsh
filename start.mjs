@@ -108,9 +108,10 @@ async function ensureConfig() {
   };
   delete base.napcat;
   base.console = base.console ?? {};
-  base.console.autoOpen = true;
+  base.console.autoOpen = process.platform === 'win32';
   try {
-    fs.writeFileSync(cfg, JSON.stringify(base, null, 2) + '\n', 'utf8');
+    fs.writeFileSync(cfg, JSON.stringify(base, null, 2) + '\n', { encoding: 'utf8', mode: 0o600 });
+    if (process.platform !== 'win32') fs.chmodSync(cfg, 0o600);
     if (admin) console.log(`✅ 已写入 config.json（ownerQQ=${admin}，允许私聊=仅管理员）`);
   } catch (error) {
     console.log(`❌ 写入 config.json 失败：${error?.message ?? error}`);
@@ -127,7 +128,7 @@ function runSetupDsh(dshHome) {
   }
   console.log('⏳ 正在安装 DSH 预设/插件…');
   fs.mkdirSync(dshHome, { recursive: true });
-  const r = spawnSync(process.execPath, [setupDsh], { cwd: ROOT, encoding: 'utf8', shell: true, timeout: 180000, env: { ...process.env, DSH_HOME: dshHome } });
+  const r = spawnSync(process.execPath, [setupDsh], { cwd: ROOT, encoding: 'utf8', shell: process.platform === 'win32', timeout: 180000, env: { ...process.env, DSH_HOME: dshHome } });
   if (r.status === 0) {
     console.log('✅ 预设/插件已安装');
   } else {
@@ -172,7 +173,8 @@ async function ensureApiKey(dshHome) {
   }
   try {
     fs.mkdirSync(dshHome, { recursive: true });
-    fs.writeFileSync(credFile, `version: 1\nrefs:\n  DEEPSEEK_API_KEY: ${key}\n`, 'utf8');
+    fs.writeFileSync(credFile, `version: 1\nrefs:\n  DEEPSEEK_API_KEY: ${key}\n`, { encoding: 'utf8', mode: 0o600 });
+    if (process.platform !== 'win32') fs.chmodSync(credFile, 0o600);
     console.log('✅ 已写入 DeepSeek API Key');
   } catch (error) {
     console.log(`⚠️ 写入 API Key 失败：${error?.message ?? error}`);
@@ -268,8 +270,9 @@ async function launchPortableDsh(port) {
   try {
     fs.mkdirSync(DSH_WORKDIR, { recursive: true });
     // -ArgumentList 传单字符串并手动给路径加双引号：@(数组) 形式遇到含空格路径会被拆参
-    const psCmd = `$env:DSH_HOME='${esc(DSH_HOME)}'; Start-Process -FilePath '${esc(process.execPath)}' -ArgumentList '${dq(DSH_BIN)} web --port ${port} --host 127.0.0.1 --no-open' -WorkingDirectory '${esc(DSH_WORKDIR)}'`;
-    const child = spawn('powershell', ['-NoProfile', '-Command', psCmd], { detached: true, stdio: 'ignore' });
+    const child = process.platform === 'win32'
+      ? spawn('powershell', ['-NoProfile', '-Command', `$env:DSH_HOME='${esc(DSH_HOME)}'; Start-Process -FilePath '${esc(process.execPath)}' -ArgumentList '${dq(DSH_BIN)} web --port ${port} --host 127.0.0.1 --no-open' -WorkingDirectory '${esc(DSH_WORKDIR)}'`], { detached: true, stdio: 'ignore' })
+      : spawn(process.execPath, [DSH_BIN, 'web', '--port', String(port), '--host', '127.0.0.1', '--no-open'], { cwd: DSH_WORKDIR, env: { ...process.env, DSH_HOME }, detached: true, stdio: 'ignore' });
     child.on('error', (err) => console.log(`❌ 启动 DSH 失败：${err?.message ?? err}`));
     child.unref();
   } catch (error) {
@@ -323,18 +326,19 @@ async function ensureProtocol() {
     return;
   }
 
-  const webui = path.join(ROOT, 'snowluma-webui.cmd');
-  const inject = path.join(ROOT, 'snowluma-inject.ps1');
-  if (!fs.existsSync(webui)) {
-    console.log('  ⚠️ 缺少 snowluma-webui.cmd（WebUI 凭据），无法自动注入。');
-    console.log('     复制 snowluma-webui.cmd.example 为 snowluma-webui.cmd 并填入账号密码，或手动启动 SnowLuma。');
-  } else if (fs.existsSync(inject)) {
-    console.log('  → 尝试注入 SnowLuma（让 QQ 加载协议端）…');
-    try {
-      spawnSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', inject], { stdio: 'inherit', cwd: ROOT });
-    } catch (error) {
-      console.log('  ⚠️ 注入失败：' + (error?.message ?? error));
+  if (process.platform === 'win32') {
+    const webui = path.join(ROOT, 'snowluma-webui.cmd');
+    const inject = path.join(ROOT, 'snowluma-inject.ps1');
+    if (!fs.existsSync(webui)) {
+      console.log('  ⚠️ 缺少 snowluma-webui.cmd（WebUI 凭据），无法自动注入。');
+      console.log('     复制 snowluma-webui.cmd.example 为 snowluma-webui.cmd 并填入账号密码，或手动启动 SnowLuma。');
+    } else if (fs.existsSync(inject)) {
+      console.log('  → 尝试注入 SnowLuma（让 QQ 加载协议端）…');
+      const injected = spawnSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', inject], { stdio: 'inherit', cwd: ROOT });
+      if (injected.status !== 0) console.log('  ⚠️ 注入失败，请检查 SnowLuma 与 QQ 的状态。');
     }
+  } else {
+    console.log('  Linux 请先启动 SnowLuma 并完成 QQ 登录；桥接只等待 OneBot 端口。');
   }
 
   let ready = false;
@@ -351,6 +355,18 @@ async function ensureProtocol() {
 
 async function startBridge(dshHome) {
   const mainJs = path.join(ROOT, 'src', 'main.js');
+  if (process.platform !== 'win32') {
+    console.log('⏳ 正在启动桥接…');
+    const child = spawn(process.execPath, [mainJs], { cwd: ROOT, env: { ...process.env, DSH_HOME: dshHome ?? DSH_HOME }, detached: true, stdio: 'ignore' });
+    try {
+      await new Promise((resolve, reject) => { child.once('spawn', resolve); child.once('error', reject); });
+    } catch (error) {
+      console.log(`❌ 启动桥接失败：${error?.message ?? error}`);
+      return false;
+    }
+    child.unref();
+    return true;
+  }
   // 检测本项目桥接：必须同时命中 src/main.js 与本目录（防止误判别的项目）
   const r = spawnSync('powershell', ['-NoProfile', '-Command',
     `Get-CimInstance Win32_Process -Filter "Name='node.exe'" | Where-Object { $_.CommandLine -match 'src[\\\\/]main\\.js' -and $_.CommandLine -like '*${esc(ROOT)}*' } | Select-Object -First 1 -ExpandProperty ProcessId`], { encoding: 'utf8' });

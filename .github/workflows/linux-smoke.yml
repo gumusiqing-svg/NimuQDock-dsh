@@ -1,0 +1,21 @@
+name: Linux smoke
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: bash -n start.sh deploy/linux/setup-services.sh
+      - run: npm run test-linux-support
+      - run: npm run test-pump
+      - run: npm run test-directed
+      - run: npm run test-agent-api

@@ -31,7 +31,7 @@ const ROOT_ALLOW = new Set([
   'package.json', 'package-lock.json', 'config.example.json',
   'README.md', 'README.en.md', 'LICENSE',
   'install.bat', 'install.mjs', 'uninstall.bat', 'uninstall.mjs',
-  'start.bat', 'start.mjs', 'restart.bat', 'install-model.bat', 'install-ui.bat', 'install-ui.mjs',
+  'start.bat', 'start.sh', 'start.mjs', 'restart.bat', 'install-model.bat', 'install-ui.bat', 'install-ui.mjs',
   'snowluma-inject.ps1', 'snowluma-webui.cmd.example', 'start-snowluma.example.bat',
   'autostart-snowluma.bat', 'run-snowluma.vbs', 'run-bridge.vbs', 'start-bridge.bat', 'check-bridge.ps1',
 ]);

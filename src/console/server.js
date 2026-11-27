@@ -24,6 +24,7 @@ import { writeRoleState, readRoleState } from '../state.js';
 import { sanitizeRoleName, sleep, normalizeIdList } from '../lib/utils.js';
 import { imageBufferFromGetImage as getImageBuffer, sniffImageMime } from '../lib/qq-image.js';
 import { SENSITIVE_RE } from '../lib/sensitive.js';
+import { listLinuxWindows, captureLinuxDesktop } from '../lib/linux-desktop.js';
 import { isAllowed } from '../policy/allowlist.js';
 import { segmentsToPlain, segImage, segAt } from '../transport/onebot11.js';
 import { listPersonas } from '../persona/definition.js';
@@ -1281,12 +1282,12 @@ export function startConsoleServer({ port, token, deps }) {
             if (target.kind !== 'private' || String(target.id) !== ownerId) {
               return sendJson(res, { error: '列窗口只允许在老大私聊里用' }, 403);
             }
-            const ps1 = path.join(__dirname, '..', '..', 'scripts', 'screenshot.ps1');
             try {
-              const out = childProcess.execFileSync('powershell.exe',
-                ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', ps1, '-List'],
-                { timeout: 20000, windowsHide: true, encoding: 'utf8' });
-              const windows = String(out || '').split(/\r?\n/).map((x) => x.trim()).filter(Boolean).slice(0, 40);
+              const windows = process.platform === 'win32'
+                ? String(childProcess.execFileSync('powershell.exe',
+                  ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(__dirname, '..', '..', 'scripts', 'screenshot.ps1'), '-List'],
+                  { timeout: 20000, windowsHide: true, encoding: 'utf8' }) || '').split(/\r?\n/).map((x) => x.trim()).filter(Boolean).slice(0, 40)
+                : listLinuxWindows().map((window) => window.title).slice(0, 40);
               return sendJson(res, { windows });
             } catch (e) {
               return sendJson(res, { error: `列窗口失败：${e.message}` }, 500);
@@ -1341,16 +1342,20 @@ export function startConsoleServer({ port, token, deps }) {
               return sendJson(res, { error: '目标不在白名单内' }, 403);
             }
             const shot = newMediaFile('shot', 'png');
-            const ps1 = path.join(__dirname, '..', '..', 'scripts', 'screenshot.ps1');
             const winArg = String(body.window ?? '').trim();
             if (target.kind === 'group' && !winArg) {
               return sendJson(res, { error: '往群里截图必须指定 window（只截指定窗口）' }, 400);
             }
-            const shotArgs = ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', ps1, '-OutFile', shot];
-            if (winArg) shotArgs.push('-Window', winArg);
             try {
-              const out = childProcess.execFileSync('powershell.exe', shotArgs,
-                { timeout: 45000, windowsHide: true, encoding: 'utf8' });
+              let out = '';
+              if (process.platform === 'win32') {
+                const shotArgs = ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(__dirname, '..', '..', 'scripts', 'screenshot.ps1'), '-OutFile', shot];
+                if (winArg) shotArgs.push('-Window', winArg);
+                out = childProcess.execFileSync('powershell.exe', shotArgs,
+                  { timeout: 45000, windowsHide: true, encoding: 'utf8' });
+              } else {
+                captureLinuxDesktop(shot, winArg);
+              }
               if (!fs.existsSync(shot)) throw new Error(String(out || '').slice(0, 120) || '没有生成文件');
             } catch (e) {
               return sendJson(res, { error: `截图失败：${e.message}` }, 500);
@@ -1469,7 +1474,7 @@ export function startConsoleServer({ port, token, deps }) {
                 if (vcfg.pitch) args.push('--pitch', String(vcfg.pitch));
                 if (vcfg.volume) args.push('--volume', String(vcfg.volume));
                 try {
-                  childProcess.execFileSync('py', args, { timeout: 60000, windowsHide: true });
+                  childProcess.execFileSync(process.platform === 'win32' ? 'py' : 'python3', args.slice(process.platform === 'win32' ? 0 : 1), { timeout: 60000, windowsHide: true });
                   if (fs.existsSync(mp3) && fs.statSync(mp3).size > 1000) file2 = mp3;
                 } catch (e) {
                   console.log('[voice] edge-tts 失败：' + (e?.message ?? e));
