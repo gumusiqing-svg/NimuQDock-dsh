@@ -12,7 +12,7 @@
 [![License](https://img.shields.io/github/license/NimuStudio/NimuQDock-dsh?style=flat-square&label=License&color=b48ccd)](https://github.com/NimuStudio/NimuQDock-dsh/blob/main/LICENSE)
 [![Node](https://img.shields.io/badge/Node-%E2%89%A522.13-6aa055?style=flat-square)](https://nodejs.org)
 [![DeepSeek Harness](https://img.shields.io/badge/DeepSeek%20Harness-0.2.1--rc.2-f6f4f7?style=flat-square&labelColor=2a2430&color=b48ccd)](https://github.com/deepseek-ai/deepseek-harness)
-[![NapCat](https://img.shields.io/badge/QQ-NapCat%20OneBot%20v11-6aa055?style=flat-square)](https://github.com/NapNeko/NapCatQQ)
+[![SnowLuma](https://img.shields.io/badge/QQ-SnowLuma%20OneBot%20v11-6aa055?style=flat-square)](snowluma/README.md)
 
 [**中文**](README.md) · [**English**](README.en.md)
 
@@ -26,11 +26,11 @@
 
 | 方式 | 链接 | 说明 |
 |---|---|---|
-| **exe（图形安装器，约 30 MB）** | [GitHub Releases](https://github.com/NimuStudio/NimuQDock-dsh/releases/latest) | 自动检测本机组件，勾选要装的 DSH / NapCat / 判断模型 |
+| **exe（图形安装器）** | [GitHub Releases](https://github.com/NimuStudio/NimuQDock-dsh/releases/latest) | 安装桥接、DSH 与可选判断模型；SnowLuma 需单独配置 |
 | **国内加速**（推荐） | [gh-proxy 直链](https://gh-proxy.com/https://github.com/NimuStudio/NimuQDock-dsh/releases/latest/download/NimuQDock-dsh-latest-setup.exe) | 固定文件名，始终指向最新版 |
 | **zip 完整离线包** | Releases 页面的 Assets | 内置 0.6B 模型与推理引擎，解压即用，适合网络不好 |
 
-> 安装器下载 NapCat、推理引擎、判断模型时会自动走国内镜像；只有 exe 本身需要走上面的加速链接。
+> 安装器下载推理引擎和判断模型时会自动走国内镜像；SnowLuma 需按下文手动安装。
 > 安装内容都在安装目录内，卸载删目录即可。
 
 ## 这是什么
@@ -40,7 +40,7 @@ NimuQDock-dsh 把 DeepSeek Harness 的 agent 请进 QQ 群和私聊：群里有�
 一条消息的旅程：
 
 ```
-① 群友在 QQ 发言（协议端 SnowLuma / NapCat 以 OneBot v11 协议上报）
+① 群友在 QQ 发言（SnowLuma 以 OneBot v11 协议上报）
         │
         ▼
 ② 桥接进程把消息投入对应的 DSH 会话
@@ -62,7 +62,7 @@ flowchart TB
         G["QQ 群"]
         P["QQ 私聊"]
     end
-    NC["协议端 SnowLuma / NapCat<br/>OneBot v11"]
+    NC["协议端 SnowLuma<br/>OneBot v11"]
     subgraph BRIDGE["NimuQDock-dsh 桥接"]
         R["消息路由 / 会话管理"]
         PE["人格引擎：心情 精力 记忆 参与评分"]
@@ -79,7 +79,7 @@ flowchart TB
     DSH --> R
 ```
 
-- **QQ 侧**：协议端（SnowLuma 或 NapCat）接入 QQ 协议，把群/私聊消息以 OneBot v11 协议上报
+- **QQ 侧**：SnowLuma 接入 QQ，把群/私聊消息以 OneBot v11 协议上报
 - **桥接进程**：收到消息后路由到对应 DSH 会话；agent 的回复（含提问、工具审批）原路发回 QQ
 - **人格引擎**（agent 模式）：用心情/精力/记忆计算参与意愿，决定"这条要不要接"
 - **Web 控制台**：本地管理界面，可切换模式、调人格、管白名单、发远程指令
@@ -111,7 +111,7 @@ flowchart TB
 
 | 方式 | 大小 | 操作 |
 |---|---|---|
-| **exe 安装向导（推荐）** | 约 26 MB | 双击 → 勾选组件（程序本体 / DSH / NapCat / 判断模型）→ 选目录 → 安装 → 完成页直接启动 |
+| **exe 安装向导（推荐）** | 双击 → 勾选组件（程序本体 / DSH / 判断模型）→ 选目录 → 安装；随后配置 SnowLuma |
 | **zip 离线包** | 约 410 MB | 解压 → 双击 `start.bat`（内置 0.6B 模型与推理引擎） |
 
 安装向导会自动检测本机已装的组件（已装好的置灰跳过），下载时会走国内镜像、支持断点续传与 SHA256 校验。
@@ -123,7 +123,7 @@ flowchart TB
 
 - **exe 安装的用户**：Windows「设置 → 应用」里卸载，或运行安装目录下的 `uninstall.exe`。
 - **zip / 源码用户**：双击项目里的 `uninstall.bat`。
-- 卸载会先停止运行中的桥接与 NapCat 注入进程，再删除安装目录。
+- 卸载会停止本项目桥接进程，再删除安装目录；不会卸载项目目录外的 SnowLuma。
 - 卸载前会自动把 `state/`（记忆、日志）和 `config.json` 备份到「文档\NimuQDock-dsh-backup」，需要时可以手动恢复。
 
 ## 开始使用
@@ -134,7 +134,7 @@ flowchart TB
 |---|---|
 | Node.js | ≥ 22.13 |
 | DeepSeek Harness | 见下方「先装好 DeepSeek Harness」 |
-| NapCat | QQ 协议实现，[下载](https://github.com/NapNeko/NapCatQQ/releases/latest) |
+| SnowLuma | QQ 协议端；按 [配置说明](snowluma/README.md) 单独安装 |
 | QQ 账号 | 一个用于机器人的 QQ 号（建议小号） |
 
 ### 先装好 DeepSeek Harness（DSH）
@@ -158,16 +158,11 @@ dsh web
 npm install
 ```
 
-### ② 让协议端上线（SnowLuma / NapCat 二选一）
+### ② 让 SnowLuma 上线
 
-桥接只认 **OneBot v11**，协议端用哪个都行；`config.json` 的 `protocol` 只影响日志措辞，功能一致。
+桥接通过 SnowLuma 的 **OneBot v11** 接口收发 QQ 消息。先按 [SnowLuma 配置说明](snowluma/README.md) 安装协议端并登录 QQ；安装器目前只安装桥接和 DSH，不自动下载 SnowLuma。
 
-| 协议端 | 说明 |
-|---|---|
-| **SnowLuma**（默认） | 注入进 QQNT，随 QQ 一起跑；本仓库提供 `snowluma/` 目录、`snowluma-inject.ps1`、`snowluma-webui.cmd.example`、`start-snowluma.bat`，详见 `snowluma/README.md` |
-| **NapCat** | 老牌方案：Windows 用 Shell 版（需 QQNT），Linux 用 Docker 版。已有 NapCat 的用户填 `"protocol": "napcat"` 即可继续用 |
-
-无论用哪个，都要在协议端里开两个服务，**消息格式选 `array`**：
+在 SnowLuma 中开启两个服务，**消息格式选 `array`**：
 
 - **HTTP 服务端**：`127.0.0.1:3000`
 - **WebSocket 服务端**：`127.0.0.1:3001`
@@ -179,11 +174,7 @@ npm install
 "onebot": { "wsUrl": "ws://127.0.0.1:3001", "httpUrl": "http://127.0.0.1:3000", "accessToken": "" }
 ```
 
-> 旧配置里的 `napcat: { wsUrl, httpUrl, accessToken }` 仍然有效（自动映射到 `onebot`），不必改动。
-> `start.bat` 会根据 `protocol` 决定：SnowLuma 模式只等待/尝试注入协议端；NapCat 模式仍会自动下载并启动 NapCat。
-
-> **自己的 QQ 与机器人别共用一份客户端**：NapCat 注入会重启 QQ；SnowLuma 也要求 QQ 保持登录且桌面会话不注销。
-> 想两边同时用，给机器人单独准备一份 QQ 安装目录（NapCat 下配置 `"napcat": { "qqPath": "D:\\QQ-bot\\QQ.exe" }`）。
+> 升级旧配置时，`start.bat` 会把 `napcat` 字段中的连接地址与令牌迁移到 `onebot`。SnowLuma 要求 QQ 保持登录且桌面会话不注销。
 
 
 ### 接话判断：规则 / 本地模型（可选）
@@ -240,11 +231,11 @@ copy config.example.json config.json
 |---|---|
 | `dsh.baseUrl` | DSH Web 服务地址，默认 `http://127.0.0.1:3080` |
 | `dsh.provider` / `dsh.model` / `dsh.reasoningEffort` | 模型供应商 / 模型名 / 推理强度（`off`/`low`/`high`/`max`）；若你的 DSH 没有示例中的模型，改成 DSH 设置页里可用的即可。**回复慢就调低推理强度**（`low` 比 `max` 快 30%~45%，闲聊足够） |
-| `protocol` | 协议端类型：`snowluma`（默认）或 `napcat`，只影响日志措辞 |
+| `protocol` | 固定为 `snowluma` |
 | `onebot.wsUrl` | 协议端 WebSocket 服务端地址，默认 `ws://127.0.0.1:3001` |
 | `onebot.httpUrl` | 协议端 HTTP 服务端地址，默认 `http://127.0.0.1:3000`（**别填成 WS 端口**） |
 | `onebot.accessToken` | 与协议端里设置的 accessToken 一致，未配置留空 |
-| `napcat.*`（旧字段） | 兼容用：没写 `onebot` 时自动映射过去；`napcat.qqPath` 仅在 NapCat 模式下生效 |
+| `napcat.*`（旧字段） | 旧配置迁移时读取；新配置请写 `onebot.*` |
 | `ownerQQ` | 管理员 QQ 号（agent 模式的私聊唤醒、管理操作等） |
 | `agentPreset` | chat 模式使用的 DSH agent preset，默认 `qq-chat` |
 | `agentPresetAgent` | agent 模式使用的 DSH agent preset，默认 `qq-agent` |
@@ -276,7 +267,7 @@ npm start
 # 或双击 start.bat（守护模式：崩溃后 5 秒自动拉起）
 ```
 
-日志依次出现 `配置已加载` → `DSH 已连接` → `NapCat 已连接` → `桥接已启动` 即成功。
+日志依次出现 `配置已加载` → `DSH 已连接` → `协议端已连接（SnowLuma）` → `桥接已启动` 即成功。
 
 > 提示：桥接只能跑一个实例（单实例锁）。出现「已有实例在运行」时双击 `restart.bat` 一键重启，或手动删除 `state/bridge.lock`。
 
@@ -303,14 +294,14 @@ npm run test-loop -- --mode agent   # agent 闭环（唤醒/潜水）
 npm run test-persona     # 人格引擎单测
 npm run test-agent-api   # agent 内部 API
 npm run test-mcp-web     # SSRF 防护搜索
-npm run test-onebot      # NapCat 连接
+npm run test-onebot      # SnowLuma OneBot 连接
 ```
 
 ## 常见问题
 
 | 现象 | 处理 |
 |---|---|
-| HTTP 426（Upgrade Required） | `napcat.httpUrl` 填成了 WebSocket 端口；检查 config.json 与 `onebot11_<QQ号>.json` 的端口是否一致 |
+| HTTP 426（Upgrade Required） | `onebot.httpUrl` 填成了 WebSocket 端口；检查 config.json 与 SnowLuma 配置的端口是否一致 |
 | 群里 @ 没反应 | 群号是否在白名单 `allow.groups`；agent 模式下检查它是不是在潜水（参与评分没过阈值） |
 | 私聊没反应 | 私聊白名单 `allow.private`；agent 模式只响应 `ownerQQ` |
 | 改了 MCP 或 preset 不生效 | MCP 由 DSH 拉起，改 `src/mcp/*.js` 或 `dsh/agent-presets/` 后要**重启 DSH** |
@@ -336,7 +327,7 @@ npm run test-onebot      # NapCat 连接
 
 | 目录 | 作用 |
 |---|---|
-| `src/transport/` | NapCat OneBot11 客户端、DSH WebSocket 下行客户端 |
+| `src/transport/` | OneBot11 客户端、DSH WebSocket 下行客户端 |
 | `src/core/` | 会话管理 / 消息路由 / 发送链 / 事件泵 / turn 收集 |
 | `src/persona/` | 人格引擎：状态 / 记忆 / 参与度 / 词库 / 令牌 |
 | `src/mcp/` | 安全 QQ 工具 MCP + SSRF 防护搜索 MCP |
@@ -373,15 +364,15 @@ npm run test-onebot      # NapCat 连接
 
 ## 数据与隐私
 
-- 所有数据都在本机：`config.json`、`state/`（记忆/日志）、`NapCatShell/`（QQ 登录）、`~/.dsh`（DSH 会话）
+- 所有桥接数据都在本机：`config.json`、`state/`（记忆/日志）、`~/.dsh`（DSH 会话）
 - 不上传任何数据；模型/组件下载直接走上游官方源
-- 控制台、DSH、NapCat、判断模型都只监听 `127.0.0.1`
+- 控制台、DSH、SnowLuma 的 OneBot 服务和判断模型应只监听 `127.0.0.1`
 - 控制台 token 落盘在 `state/console-token`；Windows 下文件权限依赖本机进程隔离（POSIX 的 0600 不生效）
 - `state/judge-decisions.jsonl` 会保存**脱敏后的群聊文本**，用于以后训练判断模型；不需要可删除该文件
 
 ## 使用提醒
 
-QQ 协议层由第三方开源项目 NapCat 提供，与腾讯公司及其产品无任何隶属关系；本项目仅用于学习与技术研究，请在使用前自行了解并遵守相关条款与《QQ 用户协议》。
+QQ 协议层由第三方 SnowLuma 提供；本项目与腾讯公司及其产品无任何隶属关系。
 
 另外请注意：把 agent 接进 QQ，等于把账号的发言权交给了模型。对外使用前请务必先配置好白名单（`allow.private` / `allow.groups`），谨慎评估风险。
 

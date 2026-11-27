@@ -14,7 +14,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { detect, installDshStep, installNapCatStep, installModelStep, installLlamaStep, PATHS } from './src/installer/steps.js';
+import { detect, installDshStep, installModelStep, installLlamaStep, PATHS } from './src/installer/steps.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)));
 const PUBLIC = path.join(ROOT, 'public');
@@ -80,10 +80,6 @@ async function runInstall(items, modelKind, forceModel = false) {
       if (items.includes('dsh')) {
         log('[1/4] DeepSeek Harness');
         await installDshStep(log);
-      }
-      if (items.includes('napcat')) {
-        log('[2/4] NapCat');
-        await installNapCatStep(log, progress('napcat'));
       }
       if (items.includes('model')) {
         log('[3/4] 判断模型');

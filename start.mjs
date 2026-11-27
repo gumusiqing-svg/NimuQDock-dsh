@@ -3,15 +3,13 @@
 //   1. 首次运行：填写「管理员QQ + 机器人QQ」→ 自动写 config.json
 //   2. 安装 DSH 预设/插件（到本目录 .dsh）
 //   3. 启动 DSH（便携版，本目录 node_modules；本机在跑且含识图则复用）
-//   4. 拉起协议端：protocol=snowluma（默认）只等待/注入 SnowLuma；protocol=napcat 走旧 NapCat 流程
+//   4. 等待/注入 SnowLuma 协议端
 //   5. 启动桥接 → 浏览器自动打开 Web 控制台
 import fs from 'node:fs';
 import path from 'node:path';
 import net from 'node:net';
 import os from 'node:os';
 import readline from 'node:readline';
-import { Readable } from 'node:stream';
-import { pipeline } from 'node:stream/promises';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { DSH_VERSION, installDshPortable as installDshCore } from './src/dsh-install.js';
@@ -24,10 +22,6 @@ const DSH_WORKDIR = path.join(DSH_HOME, 'workdir');
 // DSH 便携安装在独立前缀（不动项目自身的 node_modules，避免 npm reconciliation 污染既有依赖）
 const DSH_PREFIX = path.join(ROOT, 'dsh-app');
 const DSH_BIN = path.join(DSH_PREFIX, 'node_modules', '@deepseek-ai', 'dsh', 'lib', 'bin.js');
-// 本次运行选定的 NapCat 端口（3000 常被别的程序占用，运行时会自动让开）
-let napcatHttpPort = 3000;
-let napcatWsPort = 3001;
-const NAPCAT_URL = 'https://github.com/NapNeko/NapCatQQ/releases/latest/download/NapCat.Shell.zip';
 const divider = () => console.log('─'.repeat(52));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
@@ -77,7 +71,7 @@ function checkNode() {
   return true;
 }
 
-/** 首次运行生成/更新 config.json（ownerQQ=管理员，allow.private=[管理员]）。返回 {admin, bot}。 */
+/** 首次运行生成/更新 config.json（ownerQQ=管理员，allow.private=[管理员]）。 */
 async function ensureConfig() {
   const cfg = path.join(ROOT, 'config.json');
   let existing = null;
@@ -86,14 +80,11 @@ async function ensureConfig() {
   }
   const hasOwner = Boolean(existing?.ownerQQ);
   let admin = existing?.ownerQQ || '';
-  let bot = existing?.botQQ || '';
   if (!hasOwner) {
-    console.log('\n  首次使用，需要两个 QQ 号：');
-    admin = await ask('① 你的QQ号（管理员/你自己）');
-    bot = await ask('② 机器人的QQ号（扫码登录用）');
+    console.log('\n  首次使用，请填写管理员 QQ 号：');
+    admin = await ask('你的QQ号（管理员/你自己）');
   }
   if (!admin) { console.log('⚠️ 未填管理员QQ号（可稍后编辑 config.json 的 ownerQQ）。'); }
-  if (!bot) { console.log('⚠️ 未填机器人QQ号（协议端还没上线时，稍后需手动让机器人在线）。'); }
 
   let base;
   try {
@@ -108,13 +99,14 @@ async function ensureConfig() {
     base.allow.groups = base.allow.groups ?? [];
     base.allowAllWhenEmpty = false;
   }
-  base.protocol = String(base.protocol ?? 'snowluma').toLowerCase();
+  base.protocol = 'snowluma';
   const legacy = base.napcat ?? {};
   base.onebot = {
     wsUrl: base.onebot?.wsUrl || legacy.wsUrl || 'ws://127.0.0.1:3001',
     httpUrl: base.onebot?.httpUrl || legacy.httpUrl || 'http://127.0.0.1:3000',
     accessToken: base.onebot?.accessToken ?? legacy.accessToken ?? '',
   };
+  delete base.napcat;
   base.console = base.console ?? {};
   base.console.autoOpen = true;
   try {
@@ -123,8 +115,7 @@ async function ensureConfig() {
   } catch (error) {
     console.log(`❌ 写入 config.json 失败：${error?.message ?? error}`);
   }
-  if (bot) { try { const cur = JSON.parse(fs.readFileSync(cfg, 'utf8')); cur.botQQ = bot; fs.writeFileSync(cfg, JSON.stringify(cur, null, 2) + '\n', 'utf8'); } catch {} }
-  return { admin, bot };
+  return { admin };
 }
 
 /** 运行 setup-dsh.mjs：把 qq 预设/插件装到指定 DSH_HOME（复用本机 DSH 用 ~/.dsh，便携用本目录 .dsh）。 */
@@ -320,121 +311,15 @@ async function ensureDsh() {
   return await launchPortableDsh(port);
 }
 
-async function downloadFile(url, dest, timeoutMs = 600000) {
-  const res = await fetch(url, { redirect: 'follow', signal: AbortSignal.timeout(timeoutMs) });
-  if (!res.ok || !res.body) throw new Error(`HTTP ${res.status}`);
-  await pipeline(Readable.fromWeb(res.body), fs.createWriteStream(dest));
-}
-const NAPCAT_MIRRORS = [
-  (u) => `https://gh-proxy.com/${u.replace(/^https:\/\//, '')}`,
-  (u) => `https://ghfast.top/${u.replace(/^https:\/\//, '')}`,
-  (u) => u,
-];
-async function downloadWithMirrors(url, dest) {
-  let lastError = null;
-  for (const mirror of NAPCAT_MIRRORS) {
-    try {
-      const target = mirror(url);
-      console.log(`   尝试下载：${target.slice(0, 70)}…`);
-      await downloadFile(target, dest);
-      return;
-    } catch (error) { lastError = error; }
-  }
-  throw lastError ?? new Error('所有下载源均失败');
-}
-
-function detectQQ() {
-  const candidates = [
-    'D:\\Program Files\\Tencent\\QQNT\\QQ.exe',
-    'C:\\Program Files\\Tencent\\QQNT\\QQ.exe',
-    'C:\\Program Files (x86)\\Tencent\\QQNT\\QQ.exe',
-    path.join(os.homedir(), 'AppData', 'Local', 'Programs', 'Tencent', 'QQNT', 'QQ.exe'),
-  ];
-  for (const p of candidates) if (fs.existsSync(p)) return p;
-  const regKeys = [
-    'HKLM\\SOFTWARE\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\QQ',
-    'HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\QQ',
-    'HKCU\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\QQ',
-  ];
-  for (const key of regKeys) {
-    try {
-      const r = spawnSync('reg', ['query', key, '/v', 'UninstallString'], { encoding: 'utf8' });
-      if (r.status === 0 && r.stdout) {
-        const m = r.stdout.match(/([A-Za-z]:\\[^"\\]*(?:\\[^"\\]*)*)\\[^\\]*\.exe/);
-        if (m) { const qq = path.join(m[1], 'QQ.exe'); if (fs.existsSync(qq)) return qq; }
-      }
-    } catch {}
-  }
-  // 兜底：扫各盘根目录里名字含 QQ 的文件夹（例如 D:\\QQ体验版），QQ 可以装在任何位置
-  for (const drive of ['C:', 'D:', 'E:', 'F:']) {
-    try {
-      for (const entry of fs.readdirSync(drive + '\\')) {
-        if (!/qq/i.test(entry)) continue;
-        const qq = path.join(drive + '\\', entry, 'QQ.exe');
-        if (fs.existsSync(qq)) return qq;
-      }
-    } catch {}
-  }
-  return null;
-}
-
-function oneBot11Config(httpPort = napcatHttpPort, wsPort = napcatWsPort) {
-  return {
-    network: {
-      httpServers: [
-        { enable: true, name: 'HTTP', host: '127.0.0.1', port: httpPort, enableCors: true, enableWebsocket: false, messagePostFormat: 'array', token: '', debug: false },
-      ],
-      httpSseServers: [], httpClients: [],
-      websocketServers: [
-        { enable: true, name: 'WebSocket', host: '127.0.0.1', port: wsPort, reportSelfMessage: false, enableForcePushEvent: true, messagePostFormat: 'array', token: '', debug: false, heartInterval: 30000 },
-      ],
-      websocketClients: [], plugins: [],
-    },
-    musicSignUrl: '',
-    enableLocalFile2Url: false,
-    parseMultMsg: false,
-    imageDownloadProxy: '',
-    timeout: { baseTimeout: 10000, uploadSpeedKBps: 256, downloadSpeedKBps: 256, maxTimeout: 1800000 },
-  };
-}
-
-/** 端口被占用时依次尝试候选端口，都忙则返回首选（让 NapCat 自己报错）。 */
-async function pickPort(preferred, candidates) {
-  if (!(await probePort(preferred))) return preferred;
-  for (const candidate of candidates) {
-    if (!(await probePort(candidate))) return candidate;
-  }
-  return preferred;
-}
-
-async function waitOneBot(seconds = 180) {
-  const deadline = Date.now() + seconds * 1000;
-  while (Date.now() < deadline) {
-    if (await probePort(napcatWsPort)) return true;
-    await sleep(2000);
-  }
-  return false;
-}
-
-/**
- * 按 config.protocol 拉起协议端。
- * snowluma（默认）：SnowLuma 自带 OneBot 服务，本脚本只等 3001；缺凭据时提示手动上线，必要时调 snowluma-inject.ps1。
- * napcat：保持旧流程（下载/启动 NapCat + 扫码）。
- */
-async function ensureProtocol(bot) {
+async function ensureProtocol() {
   const cfgPath = path.join(ROOT, 'config.json');
   let cfg = {};
   try { cfg = JSON.parse(fs.readFileSync(cfgPath, 'utf8')); } catch {}
-  const protocol = String(cfg.protocol ?? 'snowluma').toLowerCase();
-
-  if (protocol === 'napcat') {
-    await ensureNapCat(bot);
-    return;
-  }
+  const wsPort = Number(new URL(cfg.onebot?.wsUrl ?? 'ws://127.0.0.1:3001').port) || 3001;
 
   console.log('  协议端：SnowLuma（需本机已装 SnowLuma，并已让 QQ 登录机器人号）');
-  if (await probePort(napcatWsPort)) {
-    console.log('  ✅ SnowLuma 已在 3001 监听');
+  if (await probePort(wsPort)) {
+    console.log(`  ✅ SnowLuma 已在 ${wsPort} 监听`);
     return;
   }
 
@@ -452,165 +337,18 @@ async function ensureProtocol(bot) {
     }
   }
 
-  if (await waitOneBot(120)) {
+  let ready = false;
+  for (let i = 0; i < 24; i++) {
+    if (await probePort(wsPort)) { ready = true; break; }
+    await sleep(5000);
+  }
+  if (ready) {
     console.log('  ✅ SnowLuma 已上线');
   } else {
-    console.log('  ⚠️ 3001 还没起来；桥接会照常启动并持续重连。请检查 SnowLuma 是否运行、QQ 是否登录。');
+    console.log(`  ⚠️ ${wsPort} 还没起来；桥接会照常启动并持续重连。请检查 SnowLuma 是否运行、QQ 是否登录。`);
   }
 }
 
-/** 准备并启动 NapCat：下载(缺失时) → 写 onebot11 配置 → launcher-user.bat <机器人> 扫码 → 等端口。 */
-async function ensureNapCat(bot) {
-  // 只认 OneBot WS 端口：HTTP 3000 经常被用户其它程序占用（本机就是），用它判断会误判“已就绪”
-  const cfgPath = path.join(ROOT, 'config.json');
-  let cfg = {};
-  try { cfg = JSON.parse(fs.readFileSync(cfgPath, 'utf8')); } catch {}
-  const portOf = (url, fallback) => { try { return Number(new URL(url).port) || fallback; } catch { return fallback; } };
-  const wantHttp = portOf(cfg.napcat?.httpUrl, 3000);
-  const wantWs = portOf(cfg.napcat?.wsUrl, 3001);
-  if (await probePort(wantWs)) {
-    napcatHttpPort = wantHttp;
-    napcatWsPort = wantWs;
-    console.log(`✅ NapCat 已就绪（OneBot WS ${napcatWsPort} / HTTP ${napcatHttpPort}）`);
-    return true;
-  }
-  // 端口自适应：优先沿用 config.json 里的端口，被别的程序占用时自动让开
-  napcatHttpPort = await pickPort(wantHttp, [3005, 3006, 3007, 3008]);
-  napcatWsPort = await pickPort(wantWs, [3011, 3012, 3013, 3014]);
-  if (napcatHttpPort !== wantHttp || napcatWsPort !== wantWs) {
-    try {
-      cfg.napcat = { ...(cfg.napcat ?? {}), httpUrl: `http://127.0.0.1:${napcatHttpPort}`, wsUrl: `ws://127.0.0.1:${napcatWsPort}` };
-      fs.writeFileSync(cfgPath, JSON.stringify(cfg, null, 2) + '\n', 'utf8');
-      console.log(`ℹ️ 端口 ${wantHttp}/${wantWs} 被占用 → 改用 HTTP ${napcatHttpPort} / WS ${napcatWsPort}（已写入 config.json）`);
-    } catch (error) {
-      console.log(`⚠️ 写入端口设置失败：${error?.message ?? error}`);
-    }
-  }
-  // QQ 路径：优先 config.json 的 napcat.qqPath（给机器人专用一份 QQ，
-  // 否则 NapCat 注入时会重启 QQ 进程，把你自己正在登录的 QQ 退掉）。
-  const configuredQQ = String(cfg.napcat?.qqPath ?? '').trim();
-  let qq = null;
-  if (configuredQQ) {
-    if (fs.existsSync(configuredQQ)) {
-      qq = configuredQQ;
-      console.log(`✅ 使用配置的机器人 QQ：${qq}`);
-    } else {
-      console.log(`⚠️ 配置的 napcat.qqPath 不存在：${configuredQQ}（改用自动检测）`);
-    }
-  }
-  if (!qq) qq = detectQQ();
-  if (!qq) {
-    console.log('❌ 未检测到 QQ 客户端。请先安装 QQ（QQNT）后重试：https://im.qq.com/');
-    return false;
-  }
-  if (!configuredQQ) {
-    // NapCat 的注入方式要求重启 QQ 进程，会把你当前登录的 QQ 退出
-    const running = spawnSync('powershell', ['-NoProfile', '-Command',
-      "Get-Process QQ -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty Id"], { encoding: 'utf8' });
-    if (running.status === 0 && String(running.stdout ?? '').trim()) {
-      console.log('⚠️ 检测到 QQ 正在运行：启动 NapCat 会重启 QQ 进程，把你当前登录的 QQ 退掉。');
-      console.log('   建议给机器人单独装一份 QQ（复制现有 QQ 目录即可），再在 config.json 里设置');
-      console.log('   "napcat": { "qqPath": "D:\\\\QQ-bot\\\\QQ.exe" }，这样你自己的 QQ 不受影响。');
-    }
-  }
-  console.log(`✅ 使用 QQ：${qq}`);
-
-  const napcatDir = path.join(ROOT, 'NapCatShell');
-  if (!fs.existsSync(path.join(napcatDir, 'napcat.mjs'))) {
-    console.log('⏳ 正在下载 NapCat Shell（约 28MB，自动走国内镜像加速）…');
-    const tmpZip = path.join(os.tmpdir(), `napcat-${Date.now()}.zip`);
-    try {
-      await downloadWithMirrors(NAPCAT_URL, tmpZip);
-      fs.mkdirSync(napcatDir, { recursive: true });
-      const esc = (s) => String(s).replace(/'/g, "''");
-      const r = spawnSync('powershell', ['-NoProfile', '-Command', `Expand-Archive -LiteralPath '${esc(tmpZip)}' -DestinationPath '${esc(napcatDir)}' -Force`], { encoding: 'utf8' });
-      if (r.status !== 0) throw new Error((r.stderr || '').slice(0, 200));
-      const nested = path.join(napcatDir, 'NapCatShell');
-      if (fs.existsSync(path.join(nested, 'napcat.mjs'))) {
-        for (const e of fs.readdirSync(nested)) fs.renameSync(path.join(nested, e), path.join(napcatDir, e));
-        try { fs.rmdirSync(nested); } catch {}
-      }
-    } catch (error) {
-      console.log(`❌ 下载 NapCat 失败：${error?.message ?? error}`);
-      console.log('   可手动下载解压到 NapCatShell/ 目录。');
-      return false;
-    } finally {
-      try { fs.unlinkSync(tmpZip); } catch {}
-    }
-  }
-  console.log('✅ NapCat 已就绪（本目录 NapCatShell）');
-
-  if (bot) {
-    const cfgDir = path.join(napcatDir, 'config');
-    const cfgFile = path.join(cfgDir, `onebot11_${bot}.json`);
-    const want = JSON.stringify(oneBot11Config(), null, 2) + '\n';
-    let existing = '';
-    try { existing = fs.readFileSync(cfgFile, 'utf8'); } catch {}
-    if (existing !== want) {
-      try {
-        fs.mkdirSync(cfgDir, { recursive: true });
-        fs.writeFileSync(cfgFile, want, 'utf8');
-        console.log(`✅ 已写入 OneBot 配置 onebot11_${bot}.json（HTTP ${napcatHttpPort} / WS ${napcatWsPort}）`);
-      } catch (error) {
-        console.log(`⚠️ 写入 OneBot 配置失败：${error?.message ?? error}`);
-      }
-    }
-  }
-
-  // 启动 NapCat + QQ。不用 NapCat 官方 launcher-user.bat（它只查一个注册表分支找 QQ，
-  // QQ 装到别的路径/分支就找不到 → QQ 拉不起来、没窗口没二维码、只留个乱码控制台）。
-  // 这里生成一个等价的自定义启动 bat，QQ 路径直接用我们 detectQQ() 检测到的。
-  const launchBat = path.join(napcatDir, 'napcat-launch.bat');
-  const mainExe = path.join(napcatDir, 'NapCatWinBootMain.exe');
-  const hookDll = path.join(napcatDir, 'NapCatWinBootHook.dll');
-  const napcatMain = path.join(napcatDir, 'napcat.mjs');
-  if (!fs.existsSync(mainExe) || !fs.existsSync(hookDll) || !fs.existsSync(napcatMain)) {
-    console.log(`❌ NapCatShell 不完整（缺启动组件）。请重新运行安装/下载 NapCat。`);
-    return false;
-  }
-  const qt = (s) => String(s).replace(/"/g, '');
-  const lines = [
-    '@echo off',
-    'chcp 65001 >nul',
-    `cd /d "${qt(napcatDir)}"`,
-    'set NAPCAT_PATCH_PACKAGE=%cd%\\qqnt.json',
-    'set NAPCAT_LOAD_PATH=%cd%\\loadNapCat.js',
-    'set NAPCAT_INJECT_PATH=%cd%\\NapCatWinBootHook.dll',
-    'set NAPCAT_LAUNCHER_PATH=%cd%\\NapCatWinBootMain.exe',
-    'set NAPCAT_MAIN_PATH=%cd%\\napcat.mjs',
-    `set "QQPath=${qt(qq)}"`,
-    'if not exist "%QQPath%" ( echo [nqd] QQ not found: "%QQPath%" & pause & exit /b 1 )',
-    'set NAPCAT_MAIN_PATH=%NAPCAT_MAIN_PATH:\\=/%',
-    'echo (async () =^> {await import("file:///%NAPCAT_MAIN_PATH%")})() > "%NAPCAT_LOAD_PATH%"',
-    `"%NAPCAT_LAUNCHER_PATH%" "%QQPath%" "%NAPCAT_INJECT_PATH%"${bot ? ` ${String(bot)}` : ''}`,
-    'echo.',
-    'echo [nqd] NapCat 已启动，请在 QQ 登录窗口或上方二维码处扫码。',
-    'pause',
-  ].join('\r\n');
-  try {
-    fs.writeFileSync(launchBat, lines, 'utf8');
-  } catch (error) {
-    console.log(`❌ 写启动脚本失败：${error?.message ?? error}`);
-    return false;
-  }
-  console.log('⏳ 正在启动 NapCat + QQ（会弹出 QQ 登录窗口，请扫码）…');
-  try {
-    const child = spawn('cmd.exe', ['/c', launchBat], { cwd: napcatDir, detached: true, stdio: 'ignore' });
-    child.on('error', (err) => console.log(`⚠️ 启动 NapCat 失败：${err?.message ?? err}`));
-    child.unref();
-  } catch (error) {
-    console.log(`❌ 启动 NapCat 失败：${error?.message ?? error}`);
-    return false;
-  }
-  if (!bot) return true;
-  console.log('⏳ 等待机器人上线（若弹出 QQ 窗口请扫码登录机器人账号；最多 3 分钟）…');
-  const up = await waitOneBot(180);
-  if (up) { console.log(`✅ 机器人已上线（WS ${napcatWsPort} / HTTP ${napcatHttpPort}）`); return true; }
-  console.log('⚠️ 等待机器人上线超时。请在 QQ 窗口扫码登录机器人账号，登录后桥接会自动重连。');
-  return false;
-}
-
-/** 启动桥接（detached，自动打开控制台）。 */
 async function startBridge(dshHome) {
   const mainJs = path.join(ROOT, 'src', 'main.js');
   // 检测本项目桥接：必须同时命中 src/main.js 与本目录（防止误判别的项目）
@@ -737,7 +475,7 @@ async function main() {
   if (!checkNode()) { rl.close(); return; }
 
   console.log('\n[2/7] 配置 …');
-  const { admin, bot } = await ensureConfig();
+  await ensureConfig();
 
   console.log('\n[3/7] DeepSeek Harness …');
   const { dshHome, baseUrl, fatal } = await ensureDsh();
@@ -755,7 +493,7 @@ async function main() {
   await ensureJudgeModel();
 
   console.log('\n[6/7] 协议端 + 机器人上线 …');
-  await ensureProtocol(bot);
+  await ensureProtocol();
 
   console.log('\n[7/7] 启动桥接 …');
   await startBridge(dshHome);

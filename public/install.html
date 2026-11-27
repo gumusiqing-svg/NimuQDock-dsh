@@ -98,14 +98,10 @@
       </div>
     </label>
 
-    <label class="item" id="row-napcat">
-      <input type="checkbox" id="cb-napcat">
-      <div class="icon">🐧</div>
-      <div class="body">
-        <div class="title">NapCat（QQ 接入） <span class="state" id="st-napcat">检测中…</span></div>
-        <div class="desc">把 QQ 变成 OneBot 接口（约 28MB）。需要先安装 QQ 客户端；首次启动时扫码登录机器人号。</div>
-      </div>
-    </label>
+    <div class="item"><div class="icon">🐧</div><div class="body">
+      <div class="title">SnowLuma（QQ 接入）</div>
+      <div class="desc">按 snowluma/README.md 安装并配置 SnowLuma，然后登录 QQ。本安装器不会下载协议端。</div>
+    </div></div>
 
     <label class="item" id="row-model">
       <input type="checkbox" id="cb-model">
@@ -157,14 +153,11 @@ async function detect() {
   const res = await fetch('/api/detect');
   if (res.status === 401) { $('hint').textContent = '请通过安装器窗口里打开的链接访问（需要 token）'; return; }
   state = await res.json();
-  const { dsh, napcat, qq, model, llama } = state;
+  const { dsh, qq, model, llama } = state;
 
   if (dsh.usable) { setState($('st-dsh'), '已运行 · 复用', 'ok'); $('row-dsh').classList.add('disabled'); $('cb-dsh').disabled = true; $('cb-dsh').checked = false; }
   else if (dsh.localInstall) { setState($('st-dsh'), '已安装', 'ok'); $('row-dsh').classList.add('disabled'); $('cb-dsh').disabled = true; $('cb-dsh').checked = false; }
   else { setState($('st-dsh'), '未安装', 'warn'); $('cb-dsh').checked = true; }
-
-  if (napcat.installed) { setState($('st-napcat'), '已安装', 'ok'); $('row-napcat').classList.add('disabled'); $('cb-napcat').disabled = true; $('cb-napcat').checked = false; }
-  else { setState($('st-napcat'), '未安装', 'warn'); $('cb-napcat').checked = true; }
 
   if (llama.installed) { setState($('st-llama'), '已安装', 'ok'); $('row-llama').classList.add('disabled'); $('cb-llama').disabled = true; $('cb-llama').checked = false; }
   else { setState($('st-llama'), '未安装', 'warn'); $('cb-llama').checked = true; }
@@ -175,7 +168,7 @@ async function detect() {
     $('cb-model').checked = false;
   } else { setState($('st-model'), '未安装', 'warn'); $('cb-model').checked = true; }
 
-  if (!qq.found) $('hint').textContent = '⚠️ 没检测到 QQ 客户端，NapCat 需要它才能登录';
+  if (!qq.found) $('hint').textContent = '⚠️ 没检测到 QQ 客户端，SnowLuma 需要已登录的 QQ';
   else $('hint').textContent = '已检测到 QQ：' + qq.path;
 }
 
@@ -195,7 +188,6 @@ document.querySelectorAll('.opt').forEach((o) => o.addEventListener('click', () 
 $('btn-install').addEventListener('click', async () => {
   const items = [];
   if ($('cb-dsh').checked) items.push('dsh');
-  if ($('cb-napcat').checked) items.push('napcat');
   if ($('cb-model').checked) { items.push('model'); items.push('llama'); }
   if (!items.length) { $('hint').textContent = '没有需要安装的组件（都装好了）'; return; }
   $('btn-install').disabled = true;

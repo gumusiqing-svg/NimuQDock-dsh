@@ -18,6 +18,8 @@ const ROOT_FILES = [
   'package.json', 'package-lock.json', 'config.example.json',
   'start.bat', 'start.mjs', 'restart.bat', 'install-model.bat', 'uninstall.mjs', 'uninstall.bat',
   'README.md', 'README.en.md', 'LICENSE', 'CHANGELOG.md',
+  'snowluma-inject.ps1', 'snowluma-webui.cmd.example', 'start-snowluma.example.bat',
+  'autostart-snowluma.bat', 'run-snowluma.vbs', 'run-bridge.vbs', 'start-bridge.bat', 'check-bridge.ps1',
 ];
 const TOP_DIRS = ['src', 'public', 'plugins', 'dsh', 'roles', 'node_modules'];
 const SCRIPT_ALLOW = [
@@ -47,6 +49,8 @@ function main() {
     const src = path.join(ROOT, d);
     if (fs.existsSync(src)) copyDir(src, path.join(payload, d));
   }
+  fs.mkdirSync(path.join(payload, 'snowluma'), { recursive: true });
+  fs.copyFileSync(path.join(ROOT, 'snowluma', 'README.md'), path.join(payload, 'snowluma', 'README.md'));
   const scriptsDir = path.join(ROOT, 'scripts');
   fs.mkdirSync(path.join(payload, 'scripts'), { recursive: true });
   for (const f of SCRIPT_ALLOW) {

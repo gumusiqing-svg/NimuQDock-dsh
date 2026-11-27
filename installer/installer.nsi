@@ -46,7 +46,7 @@ XPStyle on
 !insertmacro MUI_PAGE_INSTFILES
 !insertmacro MUI_PAGE_FINISH
 
-!define MUI_UNCONFIRMPAGE_TEXT_TOP "卸载前请先关闭项目窗口（桥接 / NapCat / 控制台），否则文件被占用会删不掉。"
+!define MUI_UNCONFIRMPAGE_TEXT_TOP "卸载前请先关闭项目窗口（桥接 / 控制台），否则文件被占用会删不掉。"
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
 
@@ -81,16 +81,6 @@ Section "DeepSeek Harness（约 400MB）" SEC_DSH
   Pop $0
   ${If} $0 != 0
     MessageBox MB_ICONEXCLAMATION|MB_OK "DeepSeek Harness 安装失败（可稍后重新运行安装器，或直接用本机已有的 DSH）。"
-  ${EndIf}
-SectionEnd
-
-Section "NapCat（QQ 接入，约 34MB）" SEC_NAPCAT
-  FileClose $9
-  DetailPrint "正在安装 NapCat…"
-  nsExec::ExecToLog '"$INSTDIR\node\node.exe" "$INSTDIR\scripts\nsis-install-items.mjs" --napcat'
-  Pop $0
-  ${If} $0 != 0
-    MessageBox MB_ICONEXCLAMATION|MB_OK "NapCat 安装失败（可稍后重新运行安装器）。"
   ${EndIf}
 SectionEnd
 
@@ -153,10 +143,6 @@ Function .onInit
     ${If} $2 == "DSH=1"
       IntOp $DetectFlags $DetectFlags | 1
     ${EndIf}
-    StrCpy $2 $1 8
-    ${If} $2 == "NAPCAT=1"
-      IntOp $DetectFlags $DetectFlags | 2
-    ${EndIf}
     StrCpy $2 $1 7
     ${If} $2 == "MODEL=1"
       IntOp $DetectFlags $DetectFlags | 4
@@ -179,7 +165,6 @@ Function .onInit
   ; 组件状态：已检测到 → 取消勾选并置灰
   SectionSetFlags ${SEC_CORE} ${SF_SELECTED}
   SectionSetFlags ${SEC_DSH} ${SF_SELECTED}
-  SectionSetFlags ${SEC_NAPCAT} ${SF_SELECTED}
   SectionSetFlags ${SEC_M06} 0
   SectionSetFlags ${SEC_M17} ${SF_SELECTED}
   SectionSetFlags ${SEC_LLAMA} ${SF_SELECTED}
@@ -188,11 +173,6 @@ Function .onInit
   ${If} $0 != 0
     SectionSetFlags ${SEC_DSH} 0
     SectionSetFlags ${SEC_DSH} ${SF_RO}
-  ${EndIf}
-  IntOp $0 $DetectFlags & 2
-  ${If} $0 != 0
-    SectionSetFlags ${SEC_NAPCAT} 0
-    SectionSetFlags ${SEC_NAPCAT} ${SF_RO}
   ${EndIf}
   IntOp $0 $DetectFlags & 4
   ${If} $0 != 0
@@ -206,7 +186,6 @@ Function .onInit
     SectionSetFlags ${SEC_LLAMA} 0
     SectionSetFlags ${SEC_LLAMA} ${SF_RO}
   ${EndIf}
-  SectionGetFlags ${SEC_NAPCAT} $0
   SectionGetFlags ${SEC_DSH} $0
   FileClose $9
 FunctionEnd
@@ -230,7 +209,6 @@ FunctionEnd
 !insertmacro MUI_FUNCTION_DESCRIPTION_BEGIN
 !insertmacro MUI_DESCRIPTION_TEXT ${SEC_CORE} "程序代码与便携运行环境，所有组件都装在这个文件夹里。"
 !insertmacro MUI_DESCRIPTION_TEXT ${SEC_DSH} "AI 引擎本体。若检测到你已经在运行 DSH，会自动跳过。"
-!insertmacro MUI_DESCRIPTION_TEXT ${SEC_NAPCAT} "把 QQ 变成 OneBot 接口。需要本机已安装 QQ 客户端。"
 !insertmacro MUI_DESCRIPTION_TEXT ${SEC_M17} "接话判断模型（推荐），判断更准确。"
 !insertmacro MUI_DESCRIPTION_TEXT ${SEC_M06} "轻量模型，体积小、CPU 也能跑；两个模型只能选一个。"
 !insertmacro MUI_DESCRIPTION_TEXT ${SEC_LLAMA} "运行判断模型所需的推理引擎（CPU 版）。"
@@ -245,8 +223,6 @@ Section "Uninstall"
   Delete "$SMPROGRAMS\${APP_NAME}\${APP_NAME}.lnk"
   RMDir "$SMPROGRAMS\${APP_NAME}"
   DeleteRegKey HKCU "${UNINST_KEY}"
-  ; 先停掉 NapCat 的 QQ 注入进程（不会影响普通 QQ）
-  nsExec::Exec 'cmd /c taskkill /F /IM NapCatWinBootMain.exe >nul 2>&1'
   ; 备份记忆/日志与配置到「文档」，避免误删后无法恢复
   IfFileExists "$INSTDIR\state\*.*" 0 +3
   nsExec::Exec 'cmd /c xcopy /E /I /Y "$INSTDIR\state" "$DOCUMENTS\NimuQDock-dsh-backup\state" >nul 2>&1'

@@ -13,6 +13,7 @@
     "self-test": "node scripts/test-dsh.mjs",
     "test-onebot": "node scripts/test-onebot.mjs",
     "test-loop": "node scripts/test-loop.mjs",
+    "test-pump": "node scripts/test-pump-settlement.mjs",
     "test-mcp-web": "node scripts/test-mcp-web-search.mjs",
     "test-persona": "node scripts/test-persona.mjs",
     "test-directed": "node scripts/test-directed.mjs",

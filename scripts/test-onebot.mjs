@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// NapCat 连接自测：连 WS → get_login_info → get_group_list → get_status。
+// SnowLuma OneBot 连接自测：连 WS → get_login_info → get_group_list → get_status。
 // 可选发一条测试消息后退出。
 //
 // 用法：
@@ -22,23 +22,23 @@ async function main() {
   const sendGroupIdx = args.indexOf('--send-group');
   const sendPrivateIdx = args.indexOf('--send-private');
 
-  const bot = new OneBot11Client(cfg.napcat);
+  const bot = new OneBot11Client(cfg.onebot);
 
   bot.on('message', (msg) => {
     console.log(`[test-onebot] 收到 ${msg.kind} 消息（${msg.convId}）${msg.senderName}: ${msg.rawMessage.slice(0, 60)}`);
   });
   bot.on('error', (e) => console.log(`[test-onebot] WS 错误: ${e?.message ?? e}`));
 
-  console.log(`[test-onebot] 连接 ${cfg.napcat.wsUrl} …`);
+  console.log(`[test-onebot] 连接 ${cfg.onebot.wsUrl} …`);
   try {
     await Promise.race([
       bot.connect(),
-      new Promise((_, reject) => setTimeout(() => reject(new Error('10 秒内未连上 NapCat WebSocket')), 10000)),
+      new Promise((_, reject) => setTimeout(() => reject(new Error('10 秒内未连上 SnowLuma WebSocket')), 10000)),
     ]);
     console.log('[test-onebot] ✅ WebSocket 已连接');
   } catch (error) {
     console.error(`[test-onebot] ❌ ${error?.message ?? error}`);
-    console.error('排查提示：NapCat WebUI → 网络配置 → 新建 WebSocket 服务端（端口与 config.json 的 napcat.wsUrl 一致），并确认 accessToken 一致。');
+    console.error('排查提示：检查 SnowLuma WebSocket 服务端口与 config.json 的 onebot.wsUrl、accessToken 是否一致。');
     process.exit(1);
   }
 
@@ -52,7 +52,7 @@ async function main() {
     for (const g of groups ?? []) console.log(`    ${g.group_id}  ${g.group_name}`);
   } catch (error) {
     console.error(`[test-onebot] ❌ HTTP 动作失败：${error?.message ?? error}`);
-    console.error('排查提示：napcat.httpUrl 必须是 NapCat 的 OneBot11 HTTP 服务端口（不是 WebSocket 端口）。');
+    console.error('排查提示：onebot.httpUrl 必须是 SnowLuma 的 OneBot11 HTTP 服务端口（不是 WebSocket 端口）。');
     bot.close();
     process.exit(1);
   }

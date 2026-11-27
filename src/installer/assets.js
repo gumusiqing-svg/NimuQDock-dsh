@@ -9,13 +9,6 @@
 // 数据来源：
 //   - GitHub Releases 的 asset `digest` 字段（sha256）
 //   - 魔搭 ModelScope API 的 `Sha256` + `Revision`
-export const NAPCAT = {
-  version: 'v4.18.41',
-  url: 'https://github.com/NapNeko/NapCatQQ/releases/download/v4.18.41/NapCat.Shell.zip',
-  size: 35894640,
-  sha256: '6801f93e533846cea05f4f531874a0e84371ab2331c5585b57cd7e3b869cf96b',
-};
-
 export const LLAMA = {
   build: 'b11852',
   asset: 'llama-b11852-bin-win-cpu-x64.zip',

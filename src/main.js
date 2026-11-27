@@ -166,7 +166,7 @@ async function main() {
   const sessions = new SessionManager({ api, cfg, state: { sessions: loadSessions() }, log });
 
   // 协议端 OneBot11 客户端（正向 WS + HTTP 动作）：SnowLuma 或 NapCat 都走这套
-  const protocolName = cfg.protocol === 'napcat' ? 'NapCat' : 'SnowLuma';
+  const protocolName = 'SnowLuma';
   const bot = new OneBot11Client(cfg.onebot ?? cfg.napcat);
 
   const sender = new Sender({ bot, cfg, log, knownTokens: () => router.knownAgentTokens });

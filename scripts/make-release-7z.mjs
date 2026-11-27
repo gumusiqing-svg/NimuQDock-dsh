@@ -47,6 +47,8 @@ const ROOT_ALLOW = new Set([
   'README.md', 'README.en.md', 'LICENSE',
   'install.bat', 'install.mjs', 'uninstall.bat', 'uninstall.mjs',
   'start.bat', 'start.mjs', 'restart.bat', 'install-model.bat', 'install-ui.bat', 'install-ui.mjs',
+  'snowluma-inject.ps1', 'snowluma-webui.cmd.example', 'start-snowluma.example.bat',
+  'autostart-snowluma.bat', 'run-snowluma.vbs', 'run-bridge.vbs', 'start-bridge.bat', 'check-bridge.ps1',
 ]);
 
 function walk(dir, base, list) {
@@ -57,11 +59,11 @@ function walk(dir, base, list) {
     if (entry.isDirectory()) {
       // 仅仓库根一级排除开发目录；依赖树内（node_modules / 便携 node 等）一律保留
       if (!relDir && EXCLUDE_TOP_DIRS.has(entry.name)) continue;
-      if (relDir && (entry.name === '.git' || entry.name === '.github')) continue;
+      if (relDir && (entry.name === '.git' || entry.name === '.github' || (relDir === 'snowluma' && entry.name === 'pkg'))) continue;
       walk(abs, rel, list);
     } else if (entry.isFile()) {
       const ext = path.extname(entry.name).toLowerCase();
-      if (EXCLUDE_EXT.has(ext)) continue;
+      if (EXCLUDE_EXT.has(ext) || (relDir === 'snowluma' && entry.name !== 'README.md')) continue;
       if (!relDir) {
         // 根目录文件：排除 config.json/.env（含隐私）+ 只放行白名单
         if (EXCLUDE_FILES.has(entry.name) || !ROOT_ALLOW.has(entry.name)) continue;

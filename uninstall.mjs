@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // NimuQDock-dsh 卸载程序（uninstall.bat 调用）。
-// 新模型：我们帮用户装了什么（本项目 + 便携 DSH + NapCat）就全在一个文件夹里，
-// 卸载 = 停掉从该文件夹启动的进程 + 删除整个文件夹。不碰用户自己的 DSH / NapCat。
+// 新模型：我们帮用户装了什么（本项目 + 便携 DSH）就全在一个文件夹里，
+// 卸载 = 停掉从该文件夹启动的进程 + 删除整个文件夹。不碰用户自己安装的 SnowLuma。
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
@@ -24,8 +24,8 @@ function locateProject() {
 
 /** 停止从项目目录启动的进程。
  * 匹配策略（宁可多杀本项目进程，也不误杀用户自己的东西）：
- *  1) 可执行文件路径在项目目录内（便携 node / napcat / NapCatWinBootMain）；
- *  2) node.exe 且命令行是 main.js（桥接）或 napcat.mjs（NapCat）——它们的 cmdline 常是相对路径，
+ *  1) 可执行文件路径在项目目录内（便携 node）；
+ *  2) node.exe 且命令行是 main.js（桥接）——它们的 cmdline 常是相对路径，
  *     不能用「命令行包含项目路径」来匹配；
  *  3) llama-server.exe 且命令行引用了本项目 models/ 里的模型（会 mmap 模型，占住文件）；
  *  4) 命令行里包含项目目录的其它进程（排除 powershell / cmd / 自身）。
@@ -38,17 +38,11 @@ function stopProjectProcesses(projectDir) {
       $_.Name -notin @('powershell.exe','pwsh.exe','conhost.exe','uninstall.exe','Au_.exe') -and $_.ProcessId -ne ${process.pid} -and ($_.CommandLine -notmatch 'uninstall\.mjs') -and (
         ($_.ExecutablePath -and $_.ExecutablePath -like "*${esc}*") -or
         ($_.Name -eq 'node.exe' -and $_.CommandLine -match '(^|[\\\\s"])main\\.js') -or
-        ($_.Name -eq 'node.exe' -and $_.CommandLine -match 'napcat\\.mjs') -or
         ($_.Name -eq 'llama-server.exe' -and $_.CommandLine -like "*${modelsEsc}*") -or
         ($_.CommandLine -and $_.CommandLine -like "*${esc}*")
       )
     };
     $all = @($procs);
-    if($procs){
-      $ids = @($procs | ForEach-Object { $_.ProcessId });
-      $parents = Get-CimInstance Win32_Process | Where-Object { $_.Name -eq 'cmd.exe' -and $ids -contains $_.ParentProcessId -and $_.CommandLine -match 'launcher-user|restart-napcat|start-napcat|napcat-launch' };
-      $all = @($procs) + @($parents);
-    }
     if($all.Count){ $n=0; $all | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue; $n++ }; "STOPPED:$n" } else { 'NONE' }`;
     const out = spawnSync('powershell', ['-NoProfile', '-Command', cmd], { encoding: 'utf8' });
     if ((out.stdout || '').match(/STOPPED:(\d+)/)) {
@@ -113,8 +107,8 @@ async function main() {
     return;
   }
   console.log(`\n📁 将卸载：${projectDir}`);
-  console.log('   这会把我们装进去的【项目 + 便携 DSH + NapCat】一起删掉。');
-  console.log('   不会动你本机自己的 DSH / NapCat（它们不在这个文件夹里）。');
+  console.log('   这会把我们装进去的【项目 + 便携 DSH】一起删掉。');
+  console.log('   不会动项目目录外的 SnowLuma（它们不在这个文件夹里）。');
 
   const autoYes = process.argv.includes('--yes');
   const confirm = autoYes

@@ -1,6 +1,6 @@
 // NSIS 安装器的安装步骤（按参数执行，输出进度行给安装向导的详情页）。
-// 用法：node nsis-install-items.mjs [--dsh] [--napcat] [--model=large|small] [--llama]
-import { installDshStep, installNapCatStep, installModelStep, installLlamaStep } from '../src/installer/steps.js';
+// 用法：node nsis-install-items.mjs [--dsh] [--model=large|small] [--llama]
+import { installDshStep, installModelStep, installLlamaStep } from '../src/installer/steps.js';
 
 const args = new Set(process.argv.slice(2));
 const modelArg = [...args].find((a) => a.startsWith('--model='));
@@ -21,11 +21,6 @@ const main = async () => {
     if (args.has('--dsh')) {
       log('【DeepSeek Harness】');
       await installDshStep(log);
-    }
-    if (args.has('--napcat')) {
-      log('【NapCat】');
-      reset();
-      await installNapCatStep(log, progress('NapCat'));
     }
     if (modelKind) {
       log('【判断模型】');

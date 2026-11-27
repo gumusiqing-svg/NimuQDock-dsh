@@ -318,7 +318,7 @@ export class OneBot11Client extends EventEmitter {
     });
     if (!res.ok) {
       const hint = res.status === 426
-        ? '；HTTP 426 通常表示 httpUrl 指向了 WebSocket 端口，请检查 config.json 的 napcat.httpUrl 是否为 OneBot HTTP API 地址'
+        ? '；HTTP 426 通常表示 httpUrl 指向了 WebSocket 端口，请检查 config.json 的 onebot.httpUrl 是否为 SnowLuma OneBot HTTP API 地址'
         : '';
       throw new Error(`OneBot ${name} HTTP ${res.status}${hint}`);
     }

@@ -12,10 +12,9 @@ export const CONFIG_FILE = path.join(ROOT, 'config.json');
 /** 所有可配置项的默认值（config.json 只需覆盖想改的字段）。 */
 export const DEFAULTS = {
   dsh: { baseUrl: 'http://127.0.0.1:3080', provider: '', model: '', reasoningEffort: '' },
-  protocol: 'snowluma',         // 'snowluma' | 'napcat'，只影响日志措辞
+  protocol: 'snowluma',
   onebot: { wsUrl: 'ws://127.0.0.1:3001', httpUrl: 'http://127.0.0.1:3000', accessToken: '' },
-  // 旧字段名，仍兼容；新配置建议写 onebot
-  napcat: { wsUrl: 'ws://127.0.0.1:3001', httpUrl: 'http://127.0.0.1:3000', accessToken: '' },
+  // 旧 napcat 配置仅在加载时读取，供现有用户迁移。
   ownerQQ: '',
   agentPreset: 'qq-chat',       // chat 模式使用的 DSH agent preset
   agentPresetAgent: 'qq-agent', // agent 模式使用的 DSH agent preset
@@ -95,7 +94,7 @@ export function loadConfig(file = CONFIG_FILE) {
     deny: { ...DEFAULTS.deny, ...(raw.deny ?? {}) },
   };
   cfg.napcat = cfg.onebot; // 兼容旧代码里的 cfg.napcat
-  cfg.protocol = String(raw.protocol ?? DEFAULTS.protocol).trim().toLowerCase() || 'snowluma';
+  cfg.protocol = 'snowluma';
   cfg.allow.private = normalizeIdList(cfg.allow.private);
   cfg.allow.groups = normalizeIdList(cfg.allow.groups);
   cfg.deny.private = normalizeIdList(cfg.deny.private);

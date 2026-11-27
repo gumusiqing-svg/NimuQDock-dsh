@@ -12,7 +12,7 @@
 [![License](https://img.shields.io/github/license/gumusiqing-svg/NimuQDock-dsh?style=flat-square&label=License&color=b48ccd)](https://github.com/gumusiqing-svg/NimuQDock-dsh/blob/main/LICENSE)
 [![Node](https://img.shields.io/badge/Node-%E2%89%A522.13-6aa055?style=flat-square)](https://nodejs.org)
 [![DeepSeek Harness](https://img.shields.io/badge/DeepSeek%20Harness-0.1.1--rc.2-f6f4f7?style=flat-square&labelColor=2a2430&color=b48ccd)](https://github.com/deepseek-ai/deepseek-harness)
-[![NapCat](https://img.shields.io/badge/QQ-NapCat%20OneBot%20v11-6aa055?style=flat-square)](https://github.com/NapNeko/NapCatQQ)
+[![SnowLuma](https://img.shields.io/badge/QQ-SnowLuma%20OneBot%20v11-6aa055?style=flat-square)](snowluma/README.md)
 
 [**中文**](README.md) · [**English**](README.en.md)
 
@@ -29,7 +29,7 @@ NimuQDock-dsh invites DeepSeek Harness agents into QQ groups and private chats: 
 The journey of a single message:
 
 ```
-① Someone speaks in QQ (reported by NapCat over the OneBot v11 protocol)
+① Someone speaks in QQ (reported by SnowLuma over OneBot v11)
         │
         ▼
 ② The bridge feeds the message into the matching DSH session
@@ -51,7 +51,7 @@ flowchart TB
         G["QQ group"]
         P["QQ private chat"]
     end
-    NC["NapCat (OneBot v11)"]
+    NC["SnowLuma (OneBot v11)"]
     subgraph BRIDGE["NimuQDock-dsh bridge"]
         R["Router / Session manager"]
         PE["Persona engine<br/>mood·energy·memory·participation"]
@@ -67,7 +67,7 @@ flowchart TB
     R <-->|prompt / event stream| DSH
 ```
 
-- **QQ side**: NapCat speaks the QQ protocol and reports group/private messages over OneBot v11
+- **QQ side**: SnowLuma reports group/private messages over OneBot v11
 - **Bridge process**: routes each message into the matching DSH session; the agent's replies (including questions and tool approvals) go back to QQ
 - **Persona engine** (agent mode): computes participation from mood/energy/memory to decide whether to join in
 - **Web console**: local management UI — switch modes, tune the persona, manage whitelists, issue remote commands
@@ -102,15 +102,15 @@ Skip the manual setup: grab an installer from the [Releases](https://github.com/
 | **exe installer (recommended)** | download `NimuQDock-dsh-v0.1.2-setup.exe` → double-click → pick a folder → it auto-extracts and runs the setup wizard |
 | zip (no install) | download `NimuQDock-dsh-v0.1.2-win-x64.zip` → unzip → double-click `install.bat` |
 
-The wizard checks Node, generates `config.json`, **auto-installs and starts DeepSeek Harness** (version-pinned) and **auto-downloads & extracts NapCat** (CN mirror accelerated). You only have two manual steps: **① install the QQ client ② scan the QR code and configure OneBot11** (the wizard walks you through), then double-click `start.bat` — the web console opens automatically.
+The wizard installs the bridge, DeepSeek Harness, and optional judge model. Install and configure SnowLuma separately using [the SnowLuma guide](snowluma/README.md), then run `start.bat`.
 
 > Requires Node.js ≥ 22.13 and an installed QQ client.
 
 ## Uninstall
 
-- **exe uninstaller**: download `NimuQDock-dsh-uninstall.exe` (Releases page) → double-click → pick what to remove (project / DeepSeek Harness / NapCat, multi-select).
+- **exe uninstaller**: uninstall the project directory and its portable components. SnowLuma installed elsewhere is unaffected.
 - **Source users**: double-click `uninstall.bat` inside the project.
-- The uninstaller stops a running bridge first, then removes by your selection: the project directory, DSH (npm global package + `~/.dsh`), and NapCat (`NapCatShell/` including QQ login config).
+- The uninstaller stops the bridge and removes the project directory.
 
 ## Getting started
 
@@ -120,7 +120,7 @@ The wizard checks Node, generates `config.json`, **auto-installs and starts Deep
 |---|---|
 | Node.js | ≥ 22.13 |
 | DeepSeek Harness | see "Install DeepSeek Harness (DSH)" below |
-| NapCat | QQ protocol implementation, [download](https://github.com/NapNeko/NapCatQQ/releases/latest) |
+| SnowLuma | QQ protocol endpoint; configure separately using [the guide](snowluma/README.md) |
 | QQ account | one dedicated for the bot (an alt account is recommended) |
 
 ### Install DeepSeek Harness (DSH)
@@ -144,18 +144,14 @@ Opening `http://127.0.0.1:3080` in a browser and seeing the DSH UI means it's up
 npm install
 ```
 
-### ② Bring NapCat online
+### ② Bring SnowLuma online
 
-> **Which version**: on **Windows** use the **Shell build** (a QQNT client must be installed first; QR-code login). On a **Linux server** use the **Docker image** (it bundles a Linux QQ). The steps below use the Windows Shell build as an example.
+Install SnowLuma and log into QQ using [the SnowLuma guide](snowluma/README.md). Configure two OneBot v11 services with message format `array`:
 
-1. Download NapCat and follow its official guide to log in with your QQ account (QR-code login; a QQ client must be installed).
-2. Open the NapCat WebUI: `http://127.0.0.1:6099/webui` (default password `napcat`).
-3. Go to **Network config** and create two connections, with **message format set to `array`** for both:
-   - **HTTP server**: `127.0.0.1:3000`
-   - **WebSocket server**: `127.0.0.1:3001`
-4. If you set an accessToken in the WebUI, note it down and put it into `config.json` next; leaving both empty also works, but they must match.
+- **HTTP server**: `127.0.0.1:3000`
+- **WebSocket server**: `127.0.0.1:3001`
 
-The generated OneBot11 config lives at `config/onebot11_<QQ号>.json` in the NapCat directory.
+If you set an access token, use the same value in `config.json`.
 
 ### ③ Fill in config.json
 
@@ -169,9 +165,9 @@ Key fields:
 |---|---|
 | `dsh.baseUrl` | DSH web service URL, default `http://127.0.0.1:3080` |
 | `dsh.provider` / `dsh.model` / `dsh.reasoningEffort` | model provider / model name / reasoning effort (`off`/`low`/`high`/`max`); if your DSH lacks the example model, pick one available in the DSH settings page. **Slow replies? lower the reasoning effort** (`low` is 30–45% faster than `max`, fine for casual chat) |
-| `napcat.wsUrl` | NapCat WebSocket server URL, default `ws://127.0.0.1:3001` |
-| `napcat.httpUrl` | NapCat HTTP server URL, default `http://127.0.0.1:3000` (**do not use the WS port**) |
-| `napcat.accessToken` | must match the accessToken set in the WebUI; leave empty if unset |
+| `onebot.wsUrl` | SnowLuma WebSocket server URL, default `ws://127.0.0.1:3001` |
+| `onebot.httpUrl` | SnowLuma HTTP server URL, default `http://127.0.0.1:3000` (**do not use the WS port**) |
+| `onebot.accessToken` | must match the access token set in SnowLuma; leave empty if unset |
 | `ownerQQ` | admin QQ number (agent-mode private wake-up, admin actions, etc.) |
 | `agentPreset` | DSH agent preset used in chat mode, default `qq-chat` |
 | `agentPresetAgent` | DSH agent preset used in agent mode, default `qq-agent` |
@@ -203,7 +199,7 @@ npm start
 # or double-click start.bat (watchdog mode: auto-restarts 5s after a crash)
 ```
 
-Success looks like the log showing `配置已加载` → `DSH 已连接` → `NapCat 已连接` → `桥接已启动` in order.
+Success looks like the log showing `配置已加载` → `DSH 已连接` → `协议端已连接（SnowLuma）` → `桥接已启动` in order.
 
 > Note: only one bridge instance may run (single-instance lock). If you see 「已有实例在运行」, double-click `restart.bat` or delete `state/bridge.lock`.
 
@@ -230,14 +226,14 @@ npm run test-loop -- --mode agent   # agent loop (wake / dive)
 npm run test-persona     # persona engine unit tests
 npm run test-agent-api   # agent internal API
 npm run test-mcp-web     # SSRF-protected search
-npm run test-onebot      # NapCat connection
+npm run test-onebot      # SnowLuma OneBot connection
 ```
 
 ## Troubleshooting
 
 | Symptom | Fix |
 |---|---|
-| HTTP 426 (Upgrade Required) | `napcat.httpUrl` points at the WebSocket port; check that ports match between config.json and `onebot11_<QQ号>.json` |
+| HTTP 426 (Upgrade Required) | `onebot.httpUrl` points at the WebSocket port; check the SnowLuma HTTP port |
 | @ in group gets no reply | is the group ID in the `allow.groups` whitelist? in agent mode, it may simply be lurking (participation score below threshold) |
 | Private chat gets no reply | check `allow.private`; agent mode only responds to `ownerQQ` in private chats |
 | MCP or preset changes don't take effect | MCP servers are spawned by DSH — **restart DSH** after editing `src/mcp/*.js` or `dsh/agent-presets/` |
@@ -261,7 +257,7 @@ npm run test-onebot      # NapCat connection
 
 | Directory | Purpose |
 |---|---|
-| `src/transport/` | NapCat OneBot11 client, DSH WebSocket downlink client |
+| `src/transport/` | OneBot11 client, DSH WebSocket downlink client |
 | `src/core/` | Session management / message routing / send chain / event pump / turn collection |
 | `src/persona/` | Persona engine: state / memory / engagement / lexicon / tokens |
 | `src/mcp/` | Safe QQ tools MCP + SSRF-protected search MCP |
@@ -298,7 +294,7 @@ Like this project? ☕ [Buy me a coffee on Aifadian](https://ifdian.net/a/NimuSt
 
 ## Disclaimer
 
-The QQ protocol layer is provided by the third-party open-source project NapCat, which has no affiliation with Tencent or its products. This project is for learning and technical research only — please review and comply with the relevant terms and the QQ User Agreement before using it.
+The QQ protocol layer is provided by third-party SnowLuma. This project is not affiliated with Tencent.
 
 Also note: connecting an agent to QQ means handing your account's voice to a model. Please configure the whitelist (`allow.private` / `allow.groups`) before using it with anyone, and weigh the risks carefully.
 

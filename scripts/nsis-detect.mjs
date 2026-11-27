@@ -49,7 +49,6 @@ const findProjects = () => {
 
 const main = async () => {
   const dshPort = await probe(3080);
-  const napcatRunning = (await probe(3001)) || (await probe(3005));
   const bridgeRunning = await probe(3100);
   let judgeRunning = false;
   if (await probe(8080)) {
@@ -61,13 +60,11 @@ const main = async () => {
   }
 
   const projects = findProjects();
-  let napcat = false;
   let llama = false;
   let models = [];
   let projectDir = '';
   for (const dir of projects) {
     if (!projectDir) projectDir = dir;
-    if (fs.existsSync(path.join(dir, 'NapCatShell', 'napcat.mjs'))) napcat = true;
     if (fs.existsSync(path.join(dir, 'llama', 'llama-server.exe'))) llama = true;
     try {
       const cfg = JSON.parse(fs.readFileSync(path.join(dir, 'config.json'), 'utf8'));
@@ -84,8 +81,6 @@ const main = async () => {
 
   const lines = [
     `DSH=${dshPort ? 1 : 0}`,
-    `NAPCAT=${(napcat || napcatRunning) ? 1 : 0}`,
-    `NAPCAT_RUNNING=${napcatRunning ? 1 : 0}`,
     `MODEL=${(models.length > 0 || judgeRunning) ? 1 : 0}`,
     `MODEL_FILES=${models.join(',')}`,
     `LLAMA=${(llama || judgeRunning) ? 1 : 0}`,
@@ -100,5 +95,5 @@ const main = async () => {
 
 main().catch(() => {
   // 检测失败不能阻止安装：输出全 0，让用户自己勾
-  process.stdout.write('DSH=0\nNAPCAT=0\nMODEL=0\nLLAMA=0\nBRIDGE_RUNNING=0\nPROJECT=\nPROJECT_COUNT=0\n');
+  process.stdout.write('DSH=0\nMODEL=0\nLLAMA=0\nBRIDGE_RUNNING=0\nPROJECT=\nPROJECT_COUNT=0\n');
 });

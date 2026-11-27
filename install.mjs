@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { detect, installDshStep, installNapCatStep } from './src/installer/steps.js';
+import { detect, installDshStep } from './src/installer/steps.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 
@@ -20,14 +20,14 @@ async function main() {
   divider();
   console.log('  🔌 NimuQDock-dsh · 安装（下载组件）');
   divider();
-  console.log('  本步只下载缺失组件；装完双击 start.bat 填 QQ + 扫码即可开始使用。');
+  console.log('  本步下载 DSH；SnowLuma 需按 snowluma/README.md 安装和配置。');
 
-  console.log('\n[1/3] 检查 Node.js …');
+  console.log('\n[1/2] 检查 Node.js …');
   if (!checkNode()) { console.log('\n安装中断。'); return; }
 
   const state = await detect();
 
-  console.log('\n[2/3] DeepSeek Harness …');
+  console.log('\n[2/2] DeepSeek Harness …');
   if (state.dsh.usable) {
     console.log(`✅ 检测到本机已在运行 DSH（${state.dsh.protocol ?? '?'} 协议），直接复用，不重复下载`);
   } else if (state.dsh.localInstall) {
@@ -36,18 +36,9 @@ async function main() {
     await installDshStep((m) => console.log('   ' + m));
   }
 
-  console.log('\n[3/3] NapCat …');
-  if (state.napcat.installed) {
-    console.log('✅ NapCat 已存在（跳过下载）');
-  } else {
-    if (!state.qq.found) {
-      console.log('⚠️ 没检测到 QQ 客户端：NapCat 装好后需要先安装 QQ 才能登录');
-    }
-    await installNapCatStep((m) => console.log('   ' + m));
-  }
-
   console.log('\n✅ 组件安装完成！');
   console.log('  · 全部内容都在本目录，卸载只需删除目录（或运行 uninstall.bat）。');
+  console.log('  · 按 snowluma/README.md 配好 SnowLuma，再运行 start.bat。');
   console.log('  · 想要更自然的接话判断，可双击 install-model.bat 下载模型（可选）。');
 
   // 装完直接接着启动（保持命令行体验）
@@ -71,7 +62,7 @@ async function main() {
       const { spawn } = await import('node:child_process');
       const child = spawn('cmd.exe', ['/c', bat], { cwd: ROOT, detached: true, stdio: 'ignore' });
       child.unref();
-      console.log('🚀 已启动 start.bat（在新窗口里填写 QQ / 扫码登录）。');
+      console.log('🚀 已启动 start.bat。');
     } else {
       console.log('未找到 start.bat，请检查安装目录是否完整。');
     }

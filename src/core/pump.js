@@ -79,11 +79,11 @@ export function startPump({ api, cfg, sessions, sender, router, log, signal }) {
 
   /**
    * QQ 发送的局部兜底：发送失败只影响本回合通知，绝不冒泡撕裂 DSH 事件流。
-   * （NapCat 瞬时故障时外层 for-await 不能因一条回复发送失败而整体重连。）
+   * （协议端瞬时故障时外层 for-await 不能因一条回复发送失败而整体重连。）
    */
   const safeSend = async (label, fn) => {
     try {
-      await fn();
+      return await fn();
     } catch (error) {
       log(`⚠️ QQ 发送失败（${label}）: ${error?.message ?? error}`);
     }
@@ -215,6 +215,7 @@ export function startPump({ api, cfg, sessions, sender, router, log, signal }) {
               // 纯 Markdown/空白输出按「无文本」处理
               if (!plain.trim()) {
                 log(`agent 回复为空（仅格式/空白）(${key})`);
+                if (turnMode === 'agent') safeAgentTurnEnd(key, { replied: false });
                 continue;
               }
               // 记录这条回复的语气：连续自我贬低/道歉 → 下轮 prompt 追加纠偏
@@ -231,9 +232,10 @@ export function startPump({ api, cfg, sessions, sender, router, log, signal }) {
                   continue;
                 }
                 log(`[agent] 群聊纯文本兜底发送 (${key}): ${outText.slice(0, 60)}`);
-                appendActivity(`${key} agent 回复：${outText.slice(0, 80)}`);
-                await safeSend('agent 群聊兜底', () => sender.sendToQQ(key, outText, { alreadyPlain: true }));
-                safeAgentTurnEnd(key, { replied: true });
+                const result = await safeSend('agent 群聊兜底', () => sender.sendToQQ(key, outText, { alreadyPlain: true }));
+                const replied = (result?.sent ?? 0) > 0;
+                if (replied) appendActivity(`${key} agent 回复：${outText.slice(0, 80)}`);
+                safeAgentTurnEnd(key, { replied });
                 continue;
               }
               // 敏感审计（与 Sender 内部审计一致；此处区分拦截以便提示）
@@ -249,7 +251,6 @@ export function startPump({ api, cfg, sessions, sender, router, log, signal }) {
                 continue;
               }
               log(`agent 回复 (${key}) ${plain.length} 字`);
-              appendActivity(`${key} agent 回复：${stripNarration(plain).slice(0, 80)}`);
               // agent 私聊兜底：一对一没有「潜水」语义——AI 输出纯文本（未调发送工具）视为直接回复
               if (turnMode === 'agent') {
                 const outText = stripNarration(plain);
@@ -259,11 +260,14 @@ export function startPump({ api, cfg, sessions, sender, router, log, signal }) {
                   continue;
                 }
                 log(`[agent] 私聊纯文本兜底发送 (${key}): ${outText.slice(0, 60)}`);
-                await safeSend('agent 私聊兜底', () => sender.sendToQQ(key, outText, { alreadyPlain: true }));
-                safeAgentTurnEnd(key, { replied: true });
+                const result = await safeSend('agent 私聊兜底', () => sender.sendToQQ(key, outText, { alreadyPlain: true }));
+                const replied = (result?.sent ?? 0) > 0;
+                if (replied) appendActivity(`${key} agent 回复：${outText.slice(0, 80)}`);
+                safeAgentTurnEnd(key, { replied });
                 continue;
               }
-              await safeSend('chat 回复', () => sender.sendToQQ(key, plain, { alreadyPlain: true }));
+              const result = await safeSend('chat 回复', () => sender.sendToQQ(key, plain, { alreadyPlain: true }));
+              if ((result?.sent ?? 0) > 0) appendActivity(`${key} agent 回复：${plain.slice(0, 80)}`);
             } else if (ended.reason.kind === 'error') {
               const msg = ended.reason.error?.message ?? '未知错误';
               log(`agent 回合出错 (${key}): ${msg}`);

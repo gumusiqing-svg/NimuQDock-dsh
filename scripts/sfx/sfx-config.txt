@@ -1,6 +1,6 @@
 ;!@Install@!UTF-8!
 Title="NimuQDock-dsh 安装"
-BeginPrompt="NimuQDock-dsh（QQ x DeepSeek Harness 对接坞）。选择安装目录后，安装器会检测你电脑里已有的组件，让你勾选需要下载的内容（DSH / NapCat / 判断模型）。继续？"
+BeginPrompt="NimuQDock-dsh（QQ x DeepSeek Harness 对接坞）。安装器会安装桥接、DSH 和可选判断模型；SnowLuma 需单独配置。继续？"
 InstallPath="C:\NimuQDock-dsh"
 RunProgram="install-ui.bat"
 FinishMessage="安装器已启动，请在浏览器里勾选要安装的组件。"

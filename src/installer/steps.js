@@ -15,14 +15,13 @@ import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { installDshPortable, DSH_VERSION } from '../dsh-install.js';
 import { createDshAuth } from '../transport/dsh-auth.js';
-import { NAPCAT, LLAMA, JUDGE_MODELS, modelUrl, hfUrl } from './assets.js';
+import { LLAMA, JUDGE_MODELS, modelUrl, hfUrl } from './assets.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 export const PATHS = {
   root: ROOT,
   dshPrefix: path.join(ROOT, 'dsh-app'),
   dshBin: path.join(ROOT, 'dsh-app', 'node_modules', '@deepseek-ai', 'dsh', 'lib', 'bin.js'),
-  napcatDir: path.join(ROOT, 'NapCatShell'),
   modelsDir: path.join(ROOT, 'models'),
   llamaDir: path.join(ROOT, 'llama'),
   llamaServer: path.join(ROOT, 'llama', 'llama-server.exe'),
@@ -37,7 +36,7 @@ const MIRRORS = [
 
 const noop = () => {};
 
-/** 探测端口是否有服务（用于判断 DSH/NapCat 是否在跑）。 */
+/** 探测端口是否有服务（用于判断 DSH 是否在跑）。 */
 export async function probePort(port, host = '127.0.0.1', timeoutMs = 1200) {
   const net = await import('node:net');
   return new Promise((resolve) => {
@@ -153,7 +152,6 @@ export async function detect() {
   const localDsh = fs.existsSync(PATHS.dshBin);
   const qq = detectQQ();
 
-  const napcatRunning = (await probePort(3001)) || (await probePort(3005));
   const bridgeRunning = await probePort(3100);
   const judgeRunning = (await probePort(8080)) && (await (async () => {
     try {
@@ -163,10 +161,9 @@ export async function detect() {
     } catch { return false; }
   })());
 
-  // 扫描已有项目，并汇总它们的组件（NapCat / 模型 / 推理引擎）
+  // 扫描已有项目，并汇总模型与推理引擎。
   const projectDirs = findExistingProjects();
   const projects = projectDirs.map((dir) => {
-    const napcat = fs.existsSync(path.join(dir, 'NapCatShell', 'napcat.mjs'));
     let models = [];
     try {
       models = fs.readdirSync(path.join(dir, 'models'))
@@ -180,21 +177,14 @@ export async function detect() {
       configLlama = String(cfg?.judge?.llamaServer ?? '');
     } catch {}
     const llamaExternal = Boolean(configLlama && fs.existsSync(configLlama));
-    return { dir, napcat, models, llama: llamaBuiltin || llamaExternal, llamaPath: llamaBuiltin ? path.join(dir, 'llama', 'llama-server.exe') : configLlama, running: bridgeRunning && dir === ROOT };
+    return { dir, models, llama: llamaBuiltin || llamaExternal, llamaPath: llamaBuiltin ? path.join(dir, 'llama', 'llama-server.exe') : configLlama, running: bridgeRunning && dir === ROOT };
   });
 
   const modelFromProjects = projects.flatMap((p) => p.models.map((m) => ({ ...m, dir: p.dir })));
   const llamaFromProjects = projects.find((p) => p.llama);
-  const napcatFromProjects = projects.find((p) => p.napcat);
 
   return {
     dsh: { usable: Boolean(dsh.usable), protocol: dsh.protocol ?? null, localInstall: localDsh, port: 3080 },
-    napcat: {
-      installed: Boolean(napcatFromProjects) || napcatRunning || fs.existsSync(path.join(PATHS.napcatDir, 'napcat.mjs')),
-      running: Boolean(napcatRunning),
-      version: NAPCAT.version,
-      dir: napcatFromProjects?.dir ?? '',
-    },
     qq: { found: Boolean(qq), path: qq ?? '' },
     model: {
       installed: modelFromProjects.length > 0 || judgeRunning,
@@ -206,7 +196,7 @@ export async function detect() {
       running: Boolean(judgeRunning),
       path: llamaFromProjects?.llamaPath ?? '',
     },
-    projects: projects.map(({ dir, napcat, models, llama, running }) => ({ dir, napcat, models: models.length, llama, running })),
+    projects: projects.map(({ dir, models, llama, running }) => ({ dir, models: models.length, llama, running })),
     bridgeRunning,
     root: ROOT,
   };
@@ -347,39 +337,6 @@ export async function installDshStep(onLog = noop) {
   });
   if (!ok) throw new Error('DSH 安装失败（可重试）');
   onLog('DeepSeek Harness 安装完成');
-}
-
-/** 安装 NapCat（版本锁定 + 校验和）。 */
-export async function installNapCatStep(onLog = noop, onProgress = noop) {
-  const marker = path.join(PATHS.napcatDir, 'napcat.mjs');
-  if (fs.existsSync(marker)) {
-    onLog('NapCat 已存在，跳过');
-    return;
-  }
-  onLog(`开始下载 NapCat ${NAPCAT.version}（约 34MB，自动走国内镜像）…`);
-  fs.mkdirSync(PATHS.napcatDir, { recursive: true });
-  // 固定文件名 + 项目内目录：下载中断后再次运行可续传（临时目录可能被系统清理）
-  fs.mkdirSync(PATHS.downloads, { recursive: true });
-  const tmp = path.join(PATHS.downloads, `napcat-${NAPCAT.version}.zip.part`);
-  const zipPath = path.join(PATHS.downloads, `napcat-${NAPCAT.version}.zip`);
-  try {
-    await downloadFile(NAPCAT.url, tmp, { onProgress, sha256: NAPCAT.sha256, size: NAPCAT.size, onResume: (n) => onLog(`检测到未完成下载，从 ${(n / NAPCAT.size * 100).toFixed(0)}% 续传…`) });
-    onLog('下载完成并通过校验，正在解压…');
-    fs.renameSync(tmp, zipPath);
-    unzip(zipPath, PATHS.napcatDir);
-    const nested = path.join(PATHS.napcatDir, 'NapCatShell');
-    if (fs.existsSync(path.join(nested, 'napcat.mjs'))) {
-      for (const e of fs.readdirSync(nested)) fs.renameSync(path.join(nested, e), path.join(PATHS.napcatDir, e));
-      try { fs.rmdirSync(nested); } catch {}
-    }
-  } catch (error) {
-    throw error; // 保留 .part，下次续传
-  } finally {
-    try { fs.unlinkSync(zipPath); } catch {}
-    try { fs.unlinkSync(tmp); } catch {}
-  }
-  if (!fs.existsSync(marker)) throw new Error('NapCat 解压后缺少 napcat.mjs');
-  onLog('NapCat 安装完成（首次启动时填 QQ 号并扫码登录）');
 }
 
 /** 下载判断模型（1.7b / 0.6b，版本锁定 + 校验和）。 */

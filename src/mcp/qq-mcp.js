@@ -5,7 +5,7 @@
 //   不暴露任何管理类动作（禁言、踢人、改群设置、文件上传下载等）。
 // - 发送类工具强制白名单：目标群/私聊必须命中 config.json 的 allow/deny，
 //   否则拒绝 —— agent 只能往被允许的地方发消息。
-// - 所有调用走协议端 OneBot11 HTTP API（onebot.httpUrl + accessToken；旧字段名 napcat 仍兼容）。
+// - 所有调用走 SnowLuma OneBot11 HTTP API（onebot.httpUrl + accessToken）。
 // - 消息用结构化段（array）发送，文本段自动 CQ 转义，杜绝 CQ 码注入。
 //
 // chat 模式工具（已实现）：
@@ -78,8 +78,8 @@ function jsonResult(obj) {
 
 const bot = new OneBot11Client({
   wsUrl: 'ws://127.0.0.1:1', // MCP 进程不需要事件流；仅用 HTTP 动作
-  httpUrl: getConfig().napcat?.httpUrl ?? 'http://127.0.0.1:3000',
-  accessToken: getConfig().napcat?.accessToken ?? '',
+  httpUrl: getConfig().onebot?.httpUrl ?? 'http://127.0.0.1:3000',
+  accessToken: getConfig().onebot?.accessToken ?? '',
   actionTimeoutMs: 60000,
 });
 

@@ -5,8 +5,9 @@ if (Test-Path (Join-Path $PSScriptRoot "napcat-login.lock")) {
   exit 0
 }
 $ErrorActionPreference = 'SilentlyContinue'
-if (-not $root) { $root = $PSScriptRoot; if (-not (Test-Path (Join-Path $root 'app'))) { $root = Split-Path -Parent $PSScriptRoot } }
-$tokFile = Join-Path $root 'app\state\console-token'
+if (-not $root) { $root = $PSScriptRoot }
+$appDir = if (Test-Path (Join-Path $root 'app\src\main.js')) { Join-Path $root 'app' } else { $root }
+$tokFile = Join-Path $appDir 'state\console-token'
 if (-not (Test-Path $tokFile)) { exit 0 }
 $tok = (Get-Content $tokFile -Raw).Trim()
 if (-not $tok) { exit 0 }
