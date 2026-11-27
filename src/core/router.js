@@ -152,7 +152,7 @@ export class Router {
     }
 
     // 2c) 表情收集：群里的图都下载看一眼，由她自己判断喜不喜欢（不依赖是否被叫醒）
-    if (msg.kind === 'group') this.collectStickers(msg).catch(() => {});
+    if (msg.kind === 'group' || msg.kind === 'private') this.collectStickers(msg).catch(() => {});
 
     // 3) 段解析（@ → 群名片；reply → 「引用对象 + 原文」；图片 → DSH 视觉部分）
     const { textContent, plainContent, imageParts, quoteTargetIsSelf } = await this.parseSegments(msg);
@@ -516,13 +516,18 @@ export class Router {
       const r = await ingestGroupImage({
         buf,
         mime,
-        groupId: msg.convId,
+        groupId: msg.kind === 'group' ? msg.convId : `private:${msg.convId}`,
         senderId: msg.userId,
         senderName: msg.senderName,
         messageId: msg.messageId,
       });
       if (r?.kept) {
         this.log(`表情包入库 ${r.id} 喜欢=${r.like ?? '-'} 标签[${(r.tags ?? []).join('、')}]`);
+      } else if (r?.reason === 'dup') {
+        this.log(`表情包已在库里 ${r.id}（这张看过）`);
+      } else {
+        const like = r?.like ?? r?.item?.like;
+        this.log(`表情包没入库（${r?.reason ?? 'unknown'}${like != null ? ` like=${like}` : ''}）`);
       }
     } catch (e) {
       this.log('表情包收图失败:', e?.message ?? e);
