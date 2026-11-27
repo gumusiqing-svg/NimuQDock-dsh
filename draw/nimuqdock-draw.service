@@ -1,0 +1,17 @@
+[Unit]
+Description=NimuQDock 你画我猜画板
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/nimuqdock/draw
+Environment=NODE_PATH=/opt/nimuqdock/bridge/node_modules
+ExecStart=/opt/node24/bin/node /opt/nimuqdock/draw/server.js
+Restart=always
+RestartSec=3
+StandardOutput=append:/var/log/nimuqdock-draw.log
+StandardError=append:/var/log/nimuqdock-draw.log
+
+[Install]
+WantedBy=multi-user.target

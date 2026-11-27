@@ -1,0 +1,311 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+<title>你画我猜</title>
+<style>
+  :root { --bg:#0f1115; --panel:#171a21; --line:#262b36; --text:#e8ecf3; --muted:#8b93a7; --accent:#5b8cff; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:15px/1.5 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif; }
+  .wrap { max-width:980px; margin:0 auto; padding:10px; display:grid; grid-template-columns:1fr 260px; gap:10px; }
+  @media (max-width:760px) { .wrap { grid-template-columns:1fr; } }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:12px; }
+  header { display:flex; align-items:center; gap:10px; padding:10px 12px; }
+  header b { font-size:16px; }
+  .tag { font-size:12px; color:var(--muted); }
+  #stage { position:relative; }
+  canvas { width:100%; height:auto; aspect-ratio:4/3; display:block; background:#fff; border-radius:0 0 12px 12px; touch-action:none; cursor:crosshair; }
+  .overlay { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; flex-direction:column; gap:12px;
+    background:rgba(15,17,21,.86); color:var(--text); border-radius:0 0 12px 12px; text-align:center; padding:16px; }
+  .overlay.hide { display:none; }
+  input, button { font:inherit; }
+  input[type=text] { background:#0f1319; color:var(--text); border:1px solid var(--line); border-radius:8px; padding:9px 11px; width:100%; }
+  button { background:var(--accent); color:#fff; border:0; border-radius:8px; padding:9px 14px; cursor:pointer; }
+  button.ghost { background:#222838; color:var(--text); }
+  .row { display:flex; gap:8px; align-items:center; padding:8px; flex-wrap:wrap; }
+  .side { display:flex; flex-direction:column; gap:10px; }
+  .players { padding:8px; max-height:220px; overflow:auto; }
+  .player { display:flex; justify-content:space-between; padding:4px 6px; border-radius:6px; font-size:14px; }
+  .player.drawer { background:rgba(91,140,255,.16); }
+  .player.me { font-weight:600; }
+  .chat { flex:1; display:flex; flex-direction:column; min-height:220px; }
+  .log { flex:1; overflow:auto; padding:8px; font-size:14px; max-height:300px; }
+  .log div { margin:3px 0; word-break:break-all; }
+  .log .sys { color:var(--muted); }
+  .log .hit { color:#57d68a; }
+  .log .self { color:#9fb4ff; }
+  .hint { padding:8px 12px; color:var(--muted); font-size:13px; border-top:1px solid var(--line); }
+  .word { font-size:22px; letter-spacing:4px; font-weight:700; }
+  .palette { display:flex; gap:6px; }
+  .sw { width:24px; height:24px; border-radius:50%; border:2px solid transparent; cursor:pointer; }
+  .sw.on { border-color:#fff; }
+  .sizes { display:flex; gap:6px; align-items:center; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div>
+    <div class="card">
+      <header>
+        <b>🐳 你画我猜</b>
+        <span class="tag" id="roomTag"></span>
+        <span class="tag" id="timer" style="margin-left:auto"></span>
+      </header>
+      <div class="row" id="toolbar" style="border-top:1px solid var(--line); display:none">
+        <div class="palette" id="palette"></div>
+        <div class="sizes">
+          <button class="ghost" data-size="3">细</button>
+          <button class="ghost" data-size="7">中</button>
+          <button class="ghost" data-size="14">粗</button>
+          <button class="ghost" id="eraser">橡皮</button>
+          <button class="ghost" id="undo">撤销</button>
+          <button class="ghost" id="clear">清空</button>
+        </div>
+      </div>
+      <div id="stage">
+        <canvas id="c" width="800" height="600"></canvas>
+        <div class="overlay" id="overlay">
+          <div class="word" id="overlayWord"></div>
+          <div id="overlayText">正在连接…</div>
+          <div class="row" style="justify-content:center">
+            <button class="ghost" id="startBtn" style="display:none">开始 / 下一轮</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="side">
+    <div class="card">
+      <div class="row" style="border-bottom:1px solid var(--line)"><b>玩家</b><span class="tag" id="count"></span></div>
+      <div class="players" id="players"></div>
+    </div>
+    <div class="card chat">
+      <div class="log" id="log"></div>
+      <div class="row" style="border-top:1px solid var(--line)">
+        <input type="text" id="guess" placeholder="在这里打字猜…" autocomplete="off" />
+        <button id="send">猜</button>
+      </div>
+    </div>
+    <div class="card hint" id="hint">把链接发到群里，大家点进来就能一起玩。</div>
+  </div>
+</div>
+
+<script>
+const qs = new URLSearchParams(location.search);
+const room = (qs.get('room') || '').toUpperCase();
+const basePath = location.pathname.replace(/\/[^/]*$/, '/'); // /draw/ 或 /
+const wsProto = location.protocol === 'https:' ? 'wss' : 'ws';
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+const overlay = document.getElementById('overlay');
+const overlayWord = document.getElementById('overlayWord');
+const overlayText = document.getElementById('overlayText');
+const startBtn = document.getElementById('startBtn');
+const logEl = document.getElementById('log');
+const playersEl = document.getElementById('players');
+const guessEl = document.getElementById('guess');
+const toolbar = document.getElementById('toolbar');
+const timerEl = document.getElementById('timer');
+const hintEl = document.getElementById('hint');
+
+document.getElementById('roomTag').textContent = room ? '房间 ' + room : '';
+
+let ws = null;
+let meId = '';
+let myName = '';
+let isDrawer = false;
+let color = '#111';
+let size = 7;
+let drawing = false;
+let last = null;
+let endAt = 0;
+const colors = ['#111111', '#e5484d', '#f5a524', '#46a758', '#5b8cff', '#a855f7', '#ff7ac6', '#8b5e3c'];
+const palette = document.getElementById('palette');
+for (const c of colors) {
+  const d = document.createElement('div');
+  d.className = 'sw' + (c === color ? ' on' : '');
+  d.style.background = c;
+  d.onclick = () => { color = c; [...palette.children].forEach((x) => x.classList.toggle('on', x === d)); };
+  palette.appendChild(d);
+}
+document.querySelectorAll('[data-size]').forEach((b) => {
+  b.onclick = () => { size = Number(b.dataset.size); document.getElementById('eraser').classList.remove('on'); };
+});
+document.getElementById('eraser').onclick = (e) => { color = '#ffffff'; size = 22; e.target.classList.toggle('on'); };
+document.getElementById('clear').onclick = () => ws && ws.send(JSON.stringify({ t: 'clear' }));
+document.getElementById('undo').onclick = () => { /* 撤销整轮太重，保留占位 */ };
+startBtn.onclick = () => ws && ws.send(JSON.stringify({ t: 'start' }));
+
+function logLine(text, cls) {
+  const d = document.createElement('div');
+  if (cls) d.className = cls;
+  d.textContent = text;
+  logEl.appendChild(d);
+  logEl.scrollTop = logEl.scrollHeight;
+}
+
+function clearBoard() { ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, canvas.width, canvas.height); }
+clearBoard();
+
+function resizeCanvas() {
+  // 画布逻辑坐标固定 800x600，屏幕上自适应缩放
+  const w = canvas.clientWidth;
+  const scale = w / canvas.width;
+  return scale;
+}
+
+function pointFromEvent(e) {
+  const rect = canvas.getBoundingClientRect();
+  const x = ((e.clientX - rect.left) / rect.width) * canvas.width;
+  const y = ((e.clientY - rect.top) / rect.height) * canvas.height;
+  return { x, y };
+}
+
+function drawSeg(s) {
+  ctx.strokeStyle = s.c;
+  ctx.lineWidth = s.w;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(s.x1, s.y1);
+  ctx.lineTo(s.x2, s.y2);
+  ctx.stroke();
+}
+
+canvas.addEventListener('pointerdown', (e) => {
+  if (!isDrawer) return;
+  drawing = true;
+  last = pointFromEvent(e);
+  canvas.setPointerCapture(e.pointerId);
+});
+canvas.addEventListener('pointermove', (e) => {
+  if (!drawing || !isDrawer) return;
+  const p = pointFromEvent(e);
+  const seg = { x1: last.x, y1: last.y, x2: p.x, y2: p.y, c: color, w: size };
+  drawSeg(seg);
+  ws.send(JSON.stringify({ t: 'stroke', seg }));
+  last = p;
+});
+canvas.addEventListener('pointerup', () => { drawing = false; last = null; });
+canvas.addEventListener('pointercancel', () => { drawing = false; last = null; });
+
+function connect(name) {
+  myName = name;
+  ws = new WebSocket(`${wsProto}://${location.host}${basePath}ws?room=${encodeURIComponent(room)}`);
+  ws.onopen = () => ws.send(JSON.stringify({ t: 'join', name }));
+  ws.onmessage = (ev) => {
+    const m = JSON.parse(ev.data);
+    if (m.t === 'hello') {
+      meId = m.id;
+      overlay.classList.add('hide');
+      logLine('已进入房间 ' + room, 'sys');
+    } else if (m.t === 'state') {
+      applyState(m);
+    } else if (m.t === 'stroke') {
+      drawSeg(m.seg);
+    } else if (m.t === 'clear') {
+      clearBoard();
+    } else if (m.t === 'chat') {
+      if (m.from === '') logLine(m.text, m.text.includes('猜中') ? 'hit' : 'sys');
+      else logLine(`${m.name}：${m.text}`, m.from === meId ? 'self' : '');
+    } else if (m.t === 'reveal') {
+      overlay.classList.remove('hide');
+      overlayWord.textContent = '答案是：' + m.word;
+      overlayText.textContent = m.why || '';
+      startBtn.style.display = '';
+    } else if (m.t === 'error') {
+      overlayText.textContent = m.text;
+    } else if (m.t === 'kicked') {
+      logLine('你在别处打开了同名窗口：' + m.reason, 'sys');
+    }
+  };
+  ws.onclose = () => {
+    overlay.classList.remove('hide');
+    overlayText.textContent = '连接断开，刷新页面重进。';
+    isDrawer = false;
+  };
+}
+
+let lastPhase = '';
+function applyState(s) {
+  isDrawer = s.drawerId && s.drawerId === meId;
+  toolbar.style.display = isDrawer ? 'flex' : 'none';
+  playersEl.innerHTML = '';
+  s.players.forEach((p) => {
+    const d = document.createElement('div');
+    d.className = 'player' + (p.id === s.drawerId && s.phase === 'drawing' ? ' drawer' : '') + (p.id === meId ? ' me' : '');
+    d.innerHTML = `<span>${p.name}${p.online ? '' : '（离开）'}${p.id === s.drawerId && s.phase === 'drawing' ? ' ✏️' : ''}</span><span>${p.score}</span>`;
+    playersEl.appendChild(d);
+  });
+  document.getElementById('count').textContent = s.players.filter((p) => p.online).length + ' 人在线';
+  endAt = s.endAt;
+  if (s.phase === 'drawing') {
+    overlay.classList.add('hide');
+    if (isDrawer) {
+      overlay.classList.remove('hide');
+      overlayWord.textContent = s.word ? '你画：' + s.word : '';
+      overlayText.textContent = '在画板上画，别把答案写出来';
+      startBtn.style.display = 'none';
+      // 画手看得到词但会挡住画板，2 秒后自动收起
+      if (lastPhase !== 'draw-me') setTimeout(() => overlay.classList.add('hide'), 2200);
+      lastPhase = 'draw-me';
+    } else {
+      hintEl.textContent = `第 ${s.round} 轮，${s.wordLen} 个字，加油猜`;
+      lastPhase = 'guess';
+    }
+  } else if (s.phase === 'lobby') {
+    overlay.classList.remove('hide');
+    overlayWord.textContent = '';
+    overlayText.textContent = '等大家进来…';
+    startBtn.style.display = '';
+    lastPhase = 'lobby';
+  } else if (s.phase === 'reveal') {
+    startBtn.style.display = '';
+    lastPhase = 'reveal';
+  }
+}
+
+setInterval(() => {
+  if (!endAt) { timerEl.textContent = ''; return; }
+  const left = Math.max(0, Math.round((endAt - Date.now()) / 1000));
+  timerEl.textContent = left + 's';
+}, 250);
+
+function sendGuess() {
+  const v = guessEl.value.trim();
+  if (!v || !ws || ws.readyState !== 1) return;
+  ws.send(JSON.stringify({ t: 'guess', text: v }));
+  guessEl.value = '';
+}
+document.getElementById('send').onclick = sendGuess;
+guessEl.addEventListener('keydown', (e) => { if (e.key === 'Enter') sendGuess(); });
+
+// 进房：先要个名字
+function askName() {
+  overlay.classList.remove('hide');
+  overlayWord.textContent = '';
+  overlayText.innerHTML = '';
+  const box = document.createElement('div');
+  box.className = 'row';
+  box.style.justifyContent = 'center';
+  box.innerHTML = '<input type="text" id="nameInput" placeholder="你的昵称" style="width:160px" /><button id="joinBtn">进入</button>';
+  overlayText.appendChild(box);
+  const go = () => {
+    const n = document.getElementById('nameInput').value.trim();
+    if (!n) return;
+    overlayText.innerHTML = '正在连接…';
+    connect(n);
+  };
+  document.getElementById('joinBtn').onclick = go;
+  document.getElementById('nameInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); });
+}
+
+if (!room) {
+  overlayText.textContent = '缺少房间号，回到群里再点一次链接。';
+} else {
+  askName();
+}
+</script>
+</body>
+</html>

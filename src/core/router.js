@@ -1153,11 +1153,9 @@ export class Router {
   gameCatalog() {
     return [
       { no: '1', id: 'draw', names: ['draw', '画', '你画我猜', 'drawguess'], title: '你画我猜',
-        disabled: true,
-        note: '暂时不能玩 · 缺画布，等服务器',
-        desc: '我私聊画手发词，其他人在群里猜词，猜中 +10、画手 +5',
-        how: '画手在纸上 / 手机图片编辑里画完，拍照发到群里；其他人直接发词猜。90 秒一轮。',
-        need: '需要画手和机器人是好友（用于私发词）' },
+        desc: '我出题自己画，你们在群里抢答；猜中 +10、画手 +5',
+        how: '我发一张 AI 画的图，你们直接发词猜。90 秒一轮，猜完自动下一张。',
+        need: '群友够多（≥2 个能画的人）时也可以让群友当画手，我私发词' },
       { no: '2', id: 'idiom', names: ['idiom', '成语', '接龙', '成语接龙'], title: '成语接龙',
         desc: '我出第一个成语，你们接最后一个字，45 秒没人接我替你们接',
         how: '直接在群里发四字成语即可；首字要跟上一个成语的末字相同。',
@@ -1166,7 +1164,43 @@ export class Router {
         desc: '1~100 藏一个炸弹，轮流报数，谁报到谁 -5、其他人 +5',
         how: '直接在群里发数字，我回「大了 / 小了」并缩小范围，报到炸弹就结束。',
         need: '纯文字，不需要好友、不需要画布' },
+      { no: '4', id: 'web', names: ['web', '画板', '网页', '组队'], title: '组队画板（网页）',
+        desc: '我建个房间，发链接，大家点进去一起在线画和猜',
+        how: '/game 4 start → 我把链接发群里 → 点开进房间，谁画谁猜页面自己分配。',
+        need: '能打开网页的手机 / 电脑' },
     ];
+  }
+
+  // 组队画板：向画板服务建房间，把链接发到群里
+  async webBoardCommand(key, cmdText, { isAdmin } = {}) {
+    const parts = String(cmdText || '').trim().split(/\s+/);
+    const action = (parts[2] || '').toLowerCase();
+    const base = this.cfg?.social?.drawBoard?.publicUrl ?? 'https://rarehare.org/draw/';
+    const api = this.cfg?.social?.drawBoard?.apiUrl ?? 'http://127.0.0.1:3101';
+    if (action && !['start', '开始', 'new', '开'].includes(action)) {
+      await this.sender.notify(key, '组队画板：/game 4 start 开一局，然后点我发的链接进房间。');
+      return;
+    }
+    try {
+      const r = await fetch(`${api}/api/rooms`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ groupKey: key }),
+        signal: AbortSignal.timeout(8000),
+      });
+      const j = await r.json();
+      if (!j?.code) throw new Error(j?.error || '建房失败');
+      const url = `${base.replace(/\/?$/, '/')}?room=${j.code}`;
+      this.log(`[game] 画板房间已建：${j.code}`);
+      await this.sender.notify(key, [
+        `画板房间开好了：${url}`,
+        `房间号 ${j.code}，点开就能进；人齐了点「开始」，第一个进去的人先画。`,
+        '（手机浏览器也能画，微信/QQ 内置浏览器打不开就复制到系统浏览器）',
+      ].join('\n'));
+    } catch (e) {
+      this.log(`[game] 画板建房失败：${e?.message ?? e}`);
+      await this.sender.notify(key, '画板服务没起来，等会儿再试（/game 4 start）。');
+    }
   }
 
   async handleGameCommand(key, groupId, cmdText, { isAdmin }) {
@@ -1212,9 +1246,10 @@ export class Router {
     const game = matched || catalog.find((g) => !g.disabled) || catalog[0];
     if (game.disabled) {
       const others = catalog.filter((g) => !g.disabled).map((g) => `${g.no}. ${g.title}`).join('、');
-      await this.sender.notify(key, `「${game.title}」${game.note}。\n先玩：${others}（/game 2 start · /game 3 start）`);
+      await this.sender.notify(key, `「${game.title}」${game.note}。\n先玩：${others}（/game 1 start · /game 2 start · /game 4 start）`);
       return;
     }
+    if (game.id === 'web') { await this.webBoardCommand(key, cmdText, { isAdmin }); return; }
     if (game.id === 'idiom') await this.idiom.command(key, groupId, cmdText, { isAdmin });
     else if (game.id === 'bomb') await this.bomb.command(key, groupId, cmdText, { isAdmin });
     else await this.games.command(key, groupId, cmdText, { isAdmin });
