@@ -10,6 +10,10 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+
+const execFileAsync = promisify(execFile);
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.DRAW_PORT ?? 3101);
@@ -26,6 +30,14 @@ const WORDS = [
   '火锅', '寿司', '汉堡', '面条', '饺子', '糖葫芦', '奶茶', '咖啡', '辣椒', '菠萝',
   '医生', '警察', '消防员', '宇航员', '厨师', '老师', '理发师', '魔术师', '潜水艇', '望远镜',
 ];
+
+const PY = process.env.DRAW_PY ?? 'python3';
+const VISION = {
+  keyFile: process.env.DRAW_VISION_KEY ?? '/opt/nimuqdock/vision-api-key.txt',
+  baseUrl: process.env.DRAW_VISION_BASE ?? 'https://open.bigmodel.cn/api/paas/v4',
+  model: process.env.DRAW_VISION_MODEL ?? 'glm-4v-flash',
+  timeoutMs: Number(process.env.DRAW_VISION_TIMEOUT ?? 25000),
+};
 
 const BOT_ID = 'bot';
 const BOT_NAME = '小鲸鱼';
@@ -374,6 +386,7 @@ async function startRound(room) {
   room.options = options;
   room.word = '';
   room.cat = '';
+  room.botSaid = [];
   room.strokes = [];
   room.phase = 'picking';
   room.endAt = 0;
@@ -449,19 +462,89 @@ function botStartDrawing(room) {
   room.botDrawTimer.unref?.();
 }
 
-// 机器人猜词：从通用词库里瞎猜，偶尔蒙对
-function scheduleBotGuess(room) {
-  const round = room.round;
-  const delay = 7000 + Math.random() * 16000;
-  room.botGuessTimer = setTimeout(() => {
-    if (!rooms.has(room.code) || room.phase !== 'drawing' || room.round !== round) return;
-    const bot = room.players.get(BOT_ID);
-    if (!bot) return;
-    submitGuess(room, bot, pick(WORDS));
-  }, delay);
-  room.botGuessTimer.unref?.();
+// 机器人猜词：它看不到答案，只能把画板渲染成图片，让识图模型根据画面猜
+async function renderCanvasPng(strokes) {
+  const stamp = Date.now();
+  const tmpIn = path.join(HERE, `canvas-${stamp}.json`);
+  const tmpOut = path.join(HERE, `canvas-${stamp}.png`);
+  fs.writeFileSync(tmpIn, JSON.stringify(strokes.slice(-6000)));
+  try {
+    await execFileAsync(PY, [path.join(HERE, 'render.py'), tmpIn, tmpOut], { timeout: 20000 });
+    return fs.readFileSync(tmpOut);
+  } finally {
+    try { fs.unlinkSync(tmpIn); } catch {}
+    try { fs.unlinkSync(tmpOut); } catch {}
+  }
 }
 
+async function visionGuess({ png, cat, len, avoid }) {
+  const key = fs.readFileSync(VISION.keyFile, 'utf8').trim();
+  const hint = [
+    `类型是「${cat || '未知类型'}」`,
+    `答案是 ${len} 个字`,
+    avoid?.length ? `已经猜过这些，别再猜：${avoid.join('、')}` : '',
+  ].filter(Boolean).join('；');
+  const prompt = `这是「你画我猜」里，别人在画板上画的一幅画，你要看懂它画的是什么。
+提示：${hint}。
+只输出 JSON：{"guess":"你的答案"}，「你的答案」必须是 2~4 个汉字的具体名词或动作，不要解释、不要标点。`;
+  const r = await fetch(`${VISION.baseUrl}/chat/completions`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' },
+    body: JSON.stringify({
+      model: VISION.model,
+      messages: [
+        {
+          role: 'user',
+          content: [
+            { type: 'image_url', image_url: { url: `data:image/png;base64,${png.toString('base64')}` } },
+            { type: 'text', text: prompt },
+          ],
+        },
+      ],
+      temperature: 0.5,
+      max_tokens: 80,
+    }),
+    signal: AbortSignal.timeout(VISION.timeoutMs),
+  });
+  if (!r.ok) throw new Error(`vision http ${r.status}: ${(await r.text()).slice(0, 160)}`);
+  const j = await r.json();
+  const txt = String(j?.choices?.[0]?.message?.content ?? '');
+  const m = txt.match(/\{[\s\S]*\}/);
+  let guess = '';
+  try {
+    guess = String(JSON.parse(m ? m[0] : txt)?.guess ?? '');
+  } catch {
+    guess = txt;
+  }
+  guess = guess.replace(/[\s，。,.!！?？「」"']/g, '').slice(0, 6);
+  return guess;
+}
+
+// 一轮里让机器人看 3 次画：越到后面画得越全
+function scheduleBotGuess(room) {
+  const round = room.round;
+  const at = String(process.env.DRAW_GUESS_AT ?? '11000,25000,40000').split(',').map(Number).filter(Boolean);
+  for (const delay of at) {
+    const timer = setTimeout(() => botTryGuess(room, round).catch((e) => {
+      console.log('[draw] 机器人识图失败：', e?.message ?? e);
+    }), delay);
+    timer.unref?.();
+  }
+}
+
+async function botTryGuess(room, round) {
+  if (!rooms.has(room.code) || room.phase !== 'drawing' || room.round !== round) return;
+  const bot = room.players.get(BOT_ID);
+  if (!bot || bot.id === room.drawerId) return;
+  if (room.strokes.length < 6) return;
+  const len = [...room.word].length;
+  const png = await renderCanvasPng(room.strokes);
+  const guess = await visionGuess({ png, cat: room.cat, len, avoid: room.botSaid ?? [] });
+  if (!guess) return;
+  if (!rooms.has(room.code) || room.phase !== 'drawing' || room.round !== round) return;
+  room.botSaid = [...(room.botSaid ?? []), guess].slice(-4);
+  submitGuess(room, bot, guess);
+}
 
 function endRound(room, why) {
   if (room.phase !== 'drawing') return;
