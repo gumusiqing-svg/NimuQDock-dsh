@@ -60,7 +60,25 @@ function parsePresetMeta(text) {
 
 const q = (s) => JSON.stringify(String(s ?? ''));
 
-export function buildPresetBlock({ dshHome = DSH_HOME, repo = REPO } = {}) {
+// 从现有补丁段里捞回 preset 的显示名/描述/顺序（preset.yml 丢了的旧部署）
+function extractExistingMeta(text, id) {
+  const out = { name: '', description: '', order: '' };
+  if (!text) return out;
+  const start = text.indexOf(`- id: preset-${id}`);
+  if (start < 0) return out;
+  const rest = text.slice(start + 1);
+  const next = rest.search(/- id: preset-[\w-]+/);
+  const section = next >= 0 ? rest.slice(0, next) : rest;
+  const name = /^\s{8}name:\s*(.+)$/m.exec(section);
+  const desc = /^\s{8}description:\s*(.+)$/m.exec(section);
+  const order = /^\s{8}order:\s*(\d+)\s*$/m.exec(section);
+  if (name) out.name = name[1].trim().replace(/^["']|["']$/g, '');
+  if (desc) out.description = desc[1].trim().replace(/^["']|["']$/g, '');
+  if (order) out.order = order[1];
+  return out;
+}
+
+export function buildPresetBlock({ dshHome = DSH_HOME, repo = REPO, existingText = '' } = {}) {
   const rows = [];
   for (const preset of PRESETS) {
     const base = path.join(dshHome, '.agent-presets', preset.dir);
@@ -71,6 +89,13 @@ export function buildPresetBlock({ dshHome = DSH_HOME, repo = REPO } = {}) {
     const metaText =
       readIfExists(path.join(base, 'preset.yml')).trim() || readIfExists(path.join(repoBase, 'preset.yml'));
     const meta = parsePresetMeta(metaText);
+    // preset.yml 都拿不到时（旧部署），沿用补丁里已有的名称/描述，别把界面名改没
+    if (!meta.name || !meta.description) {
+      const kept = extractExistingMeta(existingText, preset.id);
+      meta.name = meta.name || kept.name;
+      meta.description = meta.description || kept.description;
+      meta.order = meta.order || kept.order;
+    }
 
     body = sanitizeCwdVars(body)
       .replaceAll('__NODE__', process.execPath)
@@ -112,7 +137,7 @@ export function applyPresetPatch({ dshHome = DSH_HOME, profile = PROFILE, repo =
   fs.mkdirSync(profileDir, { recursive: true });
 
   let text = readIfExists(patchFile);
-  const block = buildPresetBlock({ dshHome, repo });
+  const block = buildPresetBlock({ dshHome, repo, existingText: text });
 
   if (text.includes(PRESET_BEGIN) && text.includes(PRESET_END)) {
     if (!block) {
