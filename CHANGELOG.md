@@ -8,6 +8,7 @@
 
 ### 修复
 
+- **每日摘要 / 群友档案可切云端**：`social.memory.summarizeBackend` / `profileBackend` 新增 `ollama` | `openai` 两种后端，统一走 `src/lib/model-api.js`。没有本地 GPU 的服务器（原来静默失败、记忆只到原文层）现在每天 23 点能自动生成当天摘要和群友档案。
 - **Linux / Docker 协议端发不出语音**：合成好的音频现在按 `base64://` 发送（协议端在容器里读不到宿主路径）；`social.voice.backend` 误留 `breeze` 且没有 key 时会直接报缺 key，不再排队等额度。
 - **视觉/识图支持云端模型**：新增 `src/lib/model-api.js` 统一模型调用层，表情识图与看图描述可切到任意 OpenAI 兼容接口（如智谱 `glm-4v-flash`，免费），没有 GPU 的服务器也能自动收藏表情、看懂群里的图；`vision.backend` / `stickers.visionBackend` 选 `ollama` 或 `openai`。
 - **Linux / Docker 协议端发不出表情包和本地图片**：传输层统一把指向本地文件的图片/语音段转成 `base64://`（≤8MB），容器里只挂自己的数据卷、看不到宿主路径。

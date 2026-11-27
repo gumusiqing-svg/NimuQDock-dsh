@@ -72,7 +72,14 @@
     "memory": {
       "maxEntries": 200,
       "injectMax": 6,
-      "decayDays": 30
+      "decayDays": 30,
+      "summarizeBackend": "ollama",
+      "summarizeBaseUrl": "",
+      "summarizeModel": "qwen2.5:3b-instruct",
+      "summarizeApiKeyFile": "",
+      "profileBackend": "",
+      "profileModel": "qwen2.5:7b-instruct",
+      "profileApiKeyFile": ""
     },
     "topics": {
       "windowSize": 200,

@@ -1,6 +1,7 @@
 // 说话人档案（P2）：每个群里的每个人攒几句「他是谁 / 喜欢什么 / 说话风格」。
 // 用本地小模型离线生成，白天不占资源；唤醒时只注入当前这几个说话人的档案。
 import { activeSenders, messagesFromSender, upsertProfile, getProfiles, localDay } from './store.js';
+import { chat } from '../lib/model-api.js';
 
 const SYS = [
   '你在给一个 QQ 群机器人整理「群友档案」。',
@@ -39,30 +40,21 @@ export function normalizeFacts(raw) {
   return out;
 }
 
-async function askModel({ model, url, prompt, timeoutMs = 60000 }) {
-  const res = await fetch(`${url}/api/generate`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({
-      model,
-      prompt,
-      system: SYS,
-      stream: false,
-      keep_alive: '30m',
-      options: { temperature: 0.2, num_predict: 220 },
-    }),
-    signal: AbortSignal.timeout(timeoutMs),
-  });
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  const data = await res.json();
-  return String(data?.response ?? '');
+async function askModel({ ai, prompt, timeoutMs = 60000 }) {
+  const text = await chat({ cfg: ai, prompt, system: SYS, timeoutMs, temperature: 0.2, maxTokens: 220 });
+  return String(text ?? '');
 }
 
 /** 为某会话当天活跃的人刷新档案；返回 {updated, skipped}。 */
 export async function buildProfiles({ conv, day = localDay(), cfg, log = () => {}, maxSenders = 8, minMsgs = 3 } = {}) {
   const mc = cfg?.social?.memory ?? {};
-  const model = mc.profileModel || 'qwen2.5:7b-instruct';
-  const url = mc.summarizeUrl || 'http://127.0.0.1:11434';
+  const ai = {
+    backend: mc.profileBackend ?? mc.summarizeBackend ?? 'ollama',
+    url: mc.profileUrl ?? mc.summarizeUrl ?? 'http://127.0.0.1:11434',
+    baseUrl: mc.profileBaseUrl ?? mc.summarizeBaseUrl ?? mc.summarizeUrl ?? 'http://127.0.0.1:11434',
+    model: mc.profileModel || 'qwen2.5:7b-instruct',
+    apiKeyFile: mc.profileApiKeyFile ?? mc.summarizeApiKeyFile ?? '',
+  };
   const timeoutMs = Number(mc.profileTimeoutMs ?? 60000);
   const senders = activeSenders(conv, day, { minMsgs, limit: maxSenders });
   const result = { updated: 0, skipped: 0, failed: 0 };
@@ -75,7 +67,7 @@ export async function buildProfiles({ conv, day = localDay(), cfg, log = () => {
     const transcript = rows.map((r) => `- ${String(r.text || '').slice(0, 120)}`).join('\n').slice(0, 4000);
     const prompt = `群友：${s.sender_name || s.sender_id}\n他说过的话：\n${transcript}\n\n请输出档案：`;
     try {
-      const raw = await askModel({ model, url, prompt, timeoutMs });
+      const raw = await askModel({ ai, prompt, timeoutMs });
       const facts = normalizeFacts(raw);
       if (!facts.length) {
         result.skipped += 1;

@@ -56,3 +56,28 @@ journalctl --user -u nimuqdock-bridge.service -f
 key 文件权限 `600`，不进仓库。不配则保持 `ollama` 行为（需要本机 11434 有视觉模型）。
 
 Windows 的现有 `.bat`、PowerShell 截图和语音路径保持不变。Linux 的网页截图使用 Chromium，Edge TTS 使用 `python3 -m edge_tts`，X11 桌面截图使用 `wmctrl` + `import`。本地判断模型可复用已有 OpenAI 兼容服务，或在 `judge.llamaServer` 指定 Linux 的 `llama-server` 路径；Windows 内置的 `llama-server.exe` 不能在 Linux 运行。
+
+## 4. 每日摘要与群友档案（可选，无 GPU 服务器推荐）
+
+桥接每天 23 点会把当天聊天压成「那天的摘要」，并顺手刷新活跃群友的档案。默认走本地 Ollama；
+没有 GPU 的机器可以切到任意 OpenAI 兼容接口（智谱 `glm-4-flash` 免费档已实测可用）：
+
+```json
+"social": {
+  "memory": {
+    "summaryHour": 23,
+    "summarizeBackend": "openai",
+    "summarizeBaseUrl": "https://open.bigmodel.cn/api/paas/v4",
+    "summarizeModel": "glm-4-flash",
+    "summarizeApiKeyFile": "/opt/nimuqdock/vision-api-key.txt",
+    "profileBackend": "openai",
+    "profileModel": "glm-4-flash",
+    "profileApiKeyFile": "/opt/nimuqdock/vision-api-key.txt"
+  }
+}
+```
+
+- `backend` 不填 = `ollama`，行为与旧版一致。
+- 留空 `profileBackend` 时跟随 `summarizeBackend`。
+- 摘要只写库（`daily_summaries` 表），不额外占用会话上下文。
+- 手动补跑某一天：`node -e "import('./src/memory/daily.js').then(m=>m.summarizeDay({day:'2026-11-27',cfg:require('./src/config.js').loadConfig()}))"`

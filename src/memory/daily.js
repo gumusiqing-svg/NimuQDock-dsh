@@ -5,6 +5,7 @@
 import {
   convsActiveOn, messagesForDay, saveSummary, getSummaries, lastSummaryDay, localDay,
 } from './store.js';
+import { chat } from '../lib/model-api.js';
 
 const DEFAULT_MODEL = 'qwen2.5:3b-instruct';
 const DEFAULT_URL = 'http://127.0.0.1:11434';
@@ -68,29 +69,9 @@ function transcriptOf(rows) {
   return out;
 }
 
-async function callModel({ url, model, prompt, timeoutMs, keepAlive }) {
-  const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
-  try {
-    const res = await fetch(`${url.replace(/\/$/, '')}/api/generate`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({
-        model,
-        system: SYS,
-        prompt,
-        stream: false,
-        keep_alive: keepAlive,
-        options: { temperature: 0.3, num_predict: 400, top_p: 0.9 },
-      }),
-      signal: ctrl.signal,
-    });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const data = await res.json();
-    return String(data?.response ?? '').trim();
-  } finally {
-    clearTimeout(timer);
-  }
+async function callModel({ ai, prompt, timeoutMs }) {
+  const text = await chat({ cfg: ai, prompt, system: SYS, timeoutMs, temperature: 0.3, maxTokens: 400 });
+  return String(text ?? '').trim();
 }
 
 /**
@@ -100,10 +81,15 @@ async function callModel({ url, model, prompt, timeoutMs, keepAlive }) {
  */
 export async function summarizeDay({ day = localDay(), cfg = {}, log = () => {}, force = false, convs = null } = {}) {
   const memCfg = cfg?.social?.memory ?? {};
-  const url = memCfg.summarizeUrl ?? DEFAULT_URL;
-  const model = memCfg.summarizeModel ?? DEFAULT_MODEL;
+  const ai = {
+    backend: memCfg.summarizeBackend ?? 'ollama',
+    url: memCfg.summarizeUrl ?? DEFAULT_URL,
+    baseUrl: memCfg.summarizeBaseUrl ?? memCfg.summarizeUrl ?? DEFAULT_URL,
+    model: memCfg.summarizeModel ?? DEFAULT_MODEL,
+    apiKeyFile: memCfg.summarizeApiKeyFile ?? '',
+    keepAlive: memCfg.summarizeKeepAlive ?? '30m',
+  };
   const timeoutMs = Number(memCfg.summarizeTimeoutMs ?? 60_000);
-  const keepAlive = memCfg.summarizeKeepAlive ?? '30m';
   const result = { day, done: [], skipped: [], failed: [] };
 
   let targets = convsActiveOn(day);
@@ -130,7 +116,7 @@ export async function summarizeDay({ day = localDay(), cfg = {}, log = () => {},
     const policy = yesterday ? '' : '注意：今天没有昨天的摘要，不要写「对比昨天」那一行。\n';
     const prompt = `${prevBlock}这是 ${day} 的群聊记录（${rows.length} 条，可能已截断）：\n\n${body}\n\n${policy}请按系统要求写这一天的摘要。`;
     try {
-      const text = await callModel({ url, model, prompt, timeoutMs, keepAlive });
+      const text = await callModel({ ai, prompt, timeoutMs });
       if (!text) throw new Error('空响应');
       let normalized = normalizeSummary(text);
       if (!yesterday) normalized = normalized.split('\n').filter((l) => !/^[-–—*·•]?\s*对比昨天/.test(l)).join('\n') || normalized;
