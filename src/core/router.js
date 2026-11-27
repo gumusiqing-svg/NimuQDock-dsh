@@ -53,6 +53,21 @@ function captureMemberFact(text) {
   return m.slice(0, 60) || null;
 }
 
+function editDistance(a, b) {
+  const m = a.length, n = b.length;
+  if (!m) return n;
+  if (!n) return m;
+  let prev = Array.from({ length: n + 1 }, (_, j) => j);
+  for (let i = 1; i <= m; i += 1) {
+    const cur = [i];
+    for (let j = 1; j <= n; j += 1) {
+      cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    }
+    prev = cur;
+  }
+  return prev[n];
+}
+
 export class Router {
   /**
    * @param {{ api, bot, cfg, sessions, sender, log,
@@ -186,6 +201,12 @@ export class Router {
     }
 
     // 5b) 群内小游戏（你画我猜）：指令优先，其次猜词
+    const cmdWord = (/^\/([a-z]{3,8})(\s|$)/i.exec(String(cmdText).trim()) || [])[1] || '';
+    const typoGame = cmdWord && /^g/i.test(cmdWord) && !/^game$/i.test(cmdWord) && editDistance(cmdWord.toLowerCase(), 'game') <= 2;
+    if (typoGame) {
+      await this.sender.notify(key, `指令拼错啦：/${cmdWord} → 是 /game。\n例：/game 1 start（你画我猜）· /game 2 start（成语接龙）`);
+      return;
+    }
     if (/^\/game(\s|$)/.test(cmdText)) {
       const isAdmin = isOwner || (msg.kind === 'group' && await this.isGroupAdmin(msg));
       await this.handleGameCommand(key, msg.convId, cmdText, { isAdmin });
@@ -1152,10 +1173,10 @@ export class Router {
   // ── 群内游戏总入口：/game 看菜单、/game info 看介绍、/game <编号> <动作> ──
   gameCatalog() {
     return [
-      { no: '1', id: 'draw', names: ['draw', '画', '你画我猜', 'drawguess'], title: '你画我猜',
-        desc: '我出题自己画，你们在群里抢答；猜中 +10、画手 +5',
-        how: '我发一张 AI 画的图，你们直接发词猜。90 秒一轮，猜完自动下一张。',
-        need: '群友够多（≥2 个能画的人）时也可以让群友当画手，我私发词' },
+      { no: '1', id: 'web', names: ['draw', '画', '画板', '你画我猜', '网页', '组队', 'drawguess', 'web'], title: '你画我猜（网页画板）',
+        desc: '我开一个在线画板房间，把链接发群里，大家点进去一起画、一起猜',
+        how: '/game 1 start → 我把链接发出来 → 点开进房间，谁画谁猜页面自己分配。手机浏览器也能画。',
+        need: '能打开网页的手机 / 电脑' },
       { no: '2', id: 'idiom', names: ['idiom', '成语', '接龙', '成语接龙'], title: '成语接龙',
         desc: '我出第一个成语，你们接最后一个字，45 秒没人接我替你们接',
         how: '直接在群里发四字成语即可；首字要跟上一个成语的末字相同。',
@@ -1164,10 +1185,6 @@ export class Router {
         desc: '1~100 藏一个炸弹，轮流报数，谁报到谁 -5、其他人 +5',
         how: '直接在群里发数字，我回「大了 / 小了」并缩小范围，报到炸弹就结束。',
         need: '纯文字，不需要好友、不需要画布' },
-      { no: '4', id: 'web', names: ['web', '画板', '网页', '组队'], title: '组队画板（网页）',
-        desc: '我建个房间，发链接，大家点进去一起在线画和猜',
-        how: '/game 4 start → 我把链接发群里 → 点开进房间，谁画谁猜页面自己分配。',
-        need: '能打开网页的手机 / 电脑' },
     ];
   }
 
@@ -1178,7 +1195,7 @@ export class Router {
     const base = this.cfg?.social?.drawBoard?.publicUrl ?? 'https://rarehare.org/draw/';
     const api = this.cfg?.social?.drawBoard?.apiUrl ?? 'http://127.0.0.1:3101';
     if (action && !['start', '开始', 'new', '开'].includes(action)) {
-      await this.sender.notify(key, '组队画板：/game 4 start 开一局，然后点我发的链接进房间。');
+      await this.sender.notify(key, '你画我猜：/game 1 start 开一局，然后点我发的链接进房间。');
       return;
     }
     try {
@@ -1246,7 +1263,7 @@ export class Router {
     const game = matched || catalog.find((g) => !g.disabled) || catalog[0];
     if (game.disabled) {
       const others = catalog.filter((g) => !g.disabled).map((g) => `${g.no}. ${g.title}`).join('、');
-      await this.sender.notify(key, `「${game.title}」${game.note}。\n先玩：${others}（/game 1 start · /game 2 start · /game 4 start）`);
+      await this.sender.notify(key, `「${game.title}」${game.note}。\n先玩：${others}（/game 1 start · /game 2 start · /game 3 start）`);
       return;
     }
     if (game.id === 'web') { await this.webBoardCommand(key, cmdText, { isAdmin }); return; }
