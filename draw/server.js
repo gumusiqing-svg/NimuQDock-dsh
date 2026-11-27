@@ -27,6 +27,106 @@ const WORDS = [
   '医生', '警察', '消防员', '宇航员', '厨师', '老师', '理发师', '魔术师', '潜水艇', '望远镜',
 ];
 
+const BOT_ID = 'bot';
+const BOT_NAME = '小鲸鱼';
+
+// —— 机器人画手：用笔画拼出简单图形（不调用任何生图接口）——
+function pen() {
+  const segs = [];
+  const line = (x1, y1, x2, y2, w = 7, c = '#2b2b2b') =>
+    segs.push({ x1: Math.round(x1), y1: Math.round(y1), x2: Math.round(x2), y2: Math.round(y2), w, c });
+  const arc = (cx, cy, r, a0, a1, w = 7, c = '#2b2b2b', steps = 22) => {
+    let px = cx + Math.cos(a0) * r;
+    let py = cy + Math.sin(a0) * r;
+    for (let i = 1; i <= steps; i += 1) {
+      const a = a0 + ((a1 - a0) * i) / steps;
+      const nx = cx + Math.cos(a) * r;
+      const ny = cy + Math.sin(a) * r;
+      line(px, py, nx, ny, w, c);
+      px = nx;
+      py = ny;
+    }
+  };
+  const circle = (cx, cy, r, w = 7, c = '#2b2b2b') => arc(cx, cy, r, 0, Math.PI * 2, w, c, 40);
+  const poly = (pts, w = 7, c = '#2b2b2b', close = false) => {
+    for (let i = 1; i < pts.length; i += 1) line(pts[i - 1][0], pts[i - 1][1], pts[i][0], pts[i][1], w, c);
+    if (close) line(pts[pts.length - 1][0], pts[pts.length - 1][1], pts[0][0], pts[0][1], w, c);
+  };
+  const dot = (cx, cy, r = 5, c = '#2b2b2b') => {
+    for (let i = 0; i < 8; i += 1) {
+      const a = (i / 8) * Math.PI * 2;
+      line(cx, cy, cx + Math.cos(a) * r, cy + Math.sin(a) * r, 9, c);
+    }
+  };
+  return { segs, line, arc, circle, poly, dot };
+}
+
+const DOODLES = {
+  太阳: (p) => { p.circle(400, 300, 78); for (let i = 0; i < 12; i += 1) { const a = (i / 12) * Math.PI * 2; p.line(400 + Math.cos(a) * 105, 300 + Math.sin(a) * 105, 400 + Math.cos(a) * 145, 300 + Math.sin(a) * 145); } },
+  月亮: (p) => { p.arc(400, 300, 95, Math.PI * 0.45, Math.PI * 1.55); p.arc(445, 300, 95, Math.PI * 1.55, Math.PI * 0.45); },
+  星星: (p) => { const pts = []; for (let i = 0; i < 10; i += 1) { const r = i % 2 ? 45 : 110; const a = -Math.PI / 2 + (i / 10) * Math.PI * 2; pts.push([400 + Math.cos(a) * r, 300 + Math.sin(a) * r]); } p.poly(pts, 7, '#2b2b2b', true); },
+  房子: (p) => { p.poly([[300, 300], [500, 300], [500, 470], [300, 470]], 7, '#2b2b2b', true); p.poly([[275, 300], [400, 200], [525, 300]]); p.poly([[375, 470], [375, 380], [425, 380], [425, 470]]); p.poly([[320, 335], [360, 335], [360, 370], [320, 370]], 5, '#2b2b2b', true); },
+  树: (p) => { p.line(400, 470, 400, 350); p.circle(400, 285, 85); p.circle(330, 330, 55); p.circle(470, 330, 55); },
+  花: (p) => { p.line(400, 470, 400, 330); for (let i = 0; i < 5; i += 1) { const a = -Math.PI / 2 + (i / 5) * Math.PI * 2; p.circle(400 + Math.cos(a) * 52, 285 + Math.sin(a) * 52, 30); } p.circle(400, 285, 20); p.arc(400, 380, 40, Math.PI * 0.1, Math.PI * 0.9); },
+  猫: (p) => { p.circle(400, 320, 95); p.poly([[330, 250], [355, 185], [390, 240]]); p.poly([[470, 250], [445, 185], [410, 240]]); p.dot(360, 305, 6); p.dot(440, 305, 6); p.poly([[385, 345], [415, 345], [400, 360]], 5, '#2b2b2b', true); p.line(300, 330, 240, 315); p.line(300, 350, 240, 355); p.line(500, 330, 560, 315); p.line(500, 350, 560, 355); },
+  鱼: (p) => { const pts = []; for (let i = 0; i < 32; i += 1) { const a = (i / 32) * Math.PI * 2; pts.push([400 + Math.cos(a) * 120, 310 + Math.sin(a) * 70]); } p.poly(pts, 7, '#2b2b2b', true); p.poly([[520, 310], [595, 255], [595, 365]], 7, '#2b2b2b', true); p.dot(345, 295, 5); p.arc(430, 250, 30, Math.PI * 0.2, Math.PI * 0.8); },
+  鸟: (p) => { p.circle(380, 300, 70); p.circle(455, 265, 42); p.poly([[497, 265], [545, 250], [497, 235]], 6, '#2b2b2b', true); p.dot(462, 258, 4); p.arc(370, 320, 55, Math.PI * 0.9, Math.PI * 1.9); p.line(370, 368, 362, 430); p.line(400, 368, 408, 430); },
+  汽车: (p) => { p.poly([[250, 355], [255, 290], [340, 290], [375, 240], [470, 240], [505, 290], [550, 295], [550, 355]], 7, '#2b2b2b', true); p.poly([[350, 288], [382, 250], [462, 250], [490, 288]], 5, '#2b2b2b', true); p.circle(320, 365, 32); p.circle(490, 365, 32); },
+  船: (p) => { p.poly([[230, 380], [570, 380], [505, 445], [295, 445]], 7, '#2b2b2b', true); p.line(400, 380, 400, 180); p.poly([[400, 195], [400, 355], [505, 355]], 7, '#2b2b2b', true); },
+  雨伞: (p) => { p.arc(400, 320, 140, Math.PI, Math.PI * 2, 7, '#2b2b2b', 26); for (let i = 1; i < 5; i += 1) { const a = Math.PI + (i / 5) * Math.PI; p.line(400, 320, 400 + Math.cos(a) * 140, 320 + Math.sin(a) * 140); } p.line(400, 320, 400, 470); p.arc(370, 470, 30, 0, Math.PI); },
+  气球: (p) => { p.circle(400, 270, 90); p.poly([[390, 360], [410, 360], [400, 380]], 5, '#2b2b2b', true); p.arc(430, 420, 70, Math.PI * 0.7, Math.PI * 1.7); },
+  蛋糕: (p) => { p.poly([[300, 430], [500, 430], [500, 350], [300, 350]], 7, '#2b2b2b', true); p.poly([[320, 350], [480, 350], [480, 300], [320, 300]], 7, '#2b2b2b', true); p.line(400, 300, 400, 255); p.arc(400, 240, 15, 0, Math.PI * 2, 5); },
+  苹果: (p) => { p.circle(400, 330, 100); p.line(400, 232, 410, 190); p.poly([[410, 205], [455, 185], [450, 220]], 5, '#2b2b2b', true); },
+  香蕉: (p) => { p.arc(400, 250, 130, Math.PI * 0.15, Math.PI * 0.85, 8); p.arc(400, 268, 130, Math.PI * 0.85, Math.PI * 0.15, 8); },
+  西瓜: (p) => { p.arc(400, 350, 150, Math.PI, Math.PI * 2, 8, '#2b2b2b', 30); p.line(250, 350, 550, 350); p.dot(350, 400, 4); p.dot(420, 415, 4); p.dot(470, 385, 4); },
+  冰淇淋: (p) => { p.poly([[350, 330], [450, 330], [400, 470]], 7, '#2b2b2b', true); p.circle(400, 300, 52); p.circle(400, 235, 40); },
+  杯子: (p) => { p.poly([[330, 270], [470, 270], [455, 450], [345, 450]], 7, '#2b2b2b', true); p.arc(470, 340, 45, -Math.PI / 2, Math.PI / 2, 7); p.line(360, 240, 360, 210); p.line(400, 240, 400, 205); p.line(440, 240, 440, 210); },
+  书: (p) => { p.poly([[280, 250], [400, 270], [400, 460], [280, 440]], 7, '#2b2b2b', true); p.poly([[520, 250], [400, 270], [400, 460], [520, 440]], 7, '#2b2b2b', true); p.line(400, 270, 400, 460); },
+  铅笔: (p) => { p.poly([[300, 300], [520, 300], [520, 355], [300, 355]], 7, '#2b2b2b', true); p.poly([[300, 300], [240, 327], [300, 355]], 7, '#2b2b2b', true); p.line(480, 300, 480, 355); },
+  眼镜: (p) => { p.circle(330, 320, 65); p.circle(470, 320, 65); p.line(395, 320, 405, 320); p.line(265, 305, 215, 285); p.line(535, 305, 585, 285); },
+  帽子: (p) => { p.arc(400, 340, 110, Math.PI, Math.PI * 2, 8, '#2b2b2b', 24); p.line(230, 340, 570, 340); p.line(300, 320, 300, 250); p.line(500, 320, 500, 250); },
+  钥匙: (p) => { p.circle(330, 300, 55); p.line(385, 300, 560, 300); p.line(520, 300, 520, 350); p.line(560, 300, 560, 350); },
+  钟: (p) => { p.circle(400, 310, 120); p.line(400, 310, 400, 230); p.line(400, 310, 465, 340); for (let i = 0; i < 12; i += 1) { const a = (i / 12) * Math.PI * 2; p.line(400 + Math.cos(a) * 100, 310 + Math.sin(a) * 100, 400 + Math.cos(a) * 112, 310 + Math.sin(a) * 112, 5); } },
+  手机: (p) => { p.poly([[320, 190], [480, 190], [480, 450], [320, 450]], 8, '#2b2b2b', true); p.poly([[335, 215], [465, 215], [465, 415], [335, 415]], 4, '#2b2b2b', true); p.line(370, 432, 430, 432); },
+  灯泡: (p) => { p.circle(400, 280, 95); p.poly([[355, 355], [445, 355], [435, 400], [365, 400]], 6, '#2b2b2b', true); p.line(370, 415, 430, 415); p.line(370, 430, 430, 430); },
+  云: (p) => { p.circle(330, 320, 70); p.circle(400, 285, 90); p.circle(475, 320, 70); p.line(262, 380, 540, 380); },
+  山: (p) => { p.poly([[220, 430], [350, 230], [470, 430]], 7, '#2b2b2b', true); p.poly([[400, 430], [520, 280], [620, 430]], 7, '#2b2b2b', true); p.circle(560, 170, 45); },
+  彩虹: (p) => { for (let i = 0; i < 3; i += 1) p.arc(400, 430, 150 - i * 34, Math.PI, Math.PI * 2, 8, '#2b2b2b', 26); },
+  雪人: (p) => { p.circle(400, 400, 90); p.circle(400, 275, 62); p.circle(400, 190, 42); p.line(345, 138, 455, 138); p.line(370, 160, 370, 138); p.line(430, 160, 430, 138); p.dot(384, 182, 4); p.dot(416, 182, 4); p.poly([[400, 196], [425, 210], [400, 220]], 4, '#2b2b2b', true); },
+  火柴人: (p) => { p.circle(400, 200, 45); p.line(400, 245, 400, 360); p.line(400, 275, 330, 320); p.line(400, 275, 470, 320); p.line(400, 360, 350, 450); p.line(400, 360, 450, 450); },
+  笑脸: (p) => { p.circle(400, 300, 110); p.dot(365, 270, 8); p.dot(435, 270, 8); p.arc(400, 300, 65, Math.PI * 0.15, Math.PI * 0.85); },
+  火箭: (p) => { p.poly([[400, 160], [455, 300], [455, 380], [345, 380], [345, 300]], 7, '#2b2b2b', true); p.poly([[345, 330], [290, 400], [345, 400]], 6, '#2b2b2b', true); p.poly([[455, 330], [510, 400], [455, 400]], 6, '#2b2b2b', true); p.circle(400, 270, 28); p.poly([[370, 400], [400, 470], [430, 400]], 5); },
+  飞机: (p) => { p.poly([[240, 320], [520, 320], [580, 340], [520, 360], [240, 360]], 6, '#2b2b2b', true); p.poly([[380, 320], [430, 210], [460, 210], [450, 320]], 6, '#2b2b2b', true); p.poly([[360, 360], [400, 440], [430, 440], [400, 360]], 6, '#2b2b2b', true); },
+  足球: (p) => { p.circle(400, 310, 120); const pts = []; for (let i = 0; i < 5; i += 1) { const a = -Math.PI / 2 + (i / 5) * Math.PI * 2; pts.push([400 + Math.cos(a) * 45, 310 + Math.sin(a) * 45]); } p.poly(pts, 6, '#2b2b2b', true); },
+  篮球: (p) => { p.circle(400, 310, 120); p.arc(400, 310, 120, -Math.PI / 2, Math.PI / 2, 4, '#2b2b2b', 20); p.line(280, 310, 520, 310); p.arc(400, 310, 120, Math.PI / 2, Math.PI * 1.5, 4, '#2b2b2b', 20); },
+  吉他: (p) => { p.circle(360, 360, 85); p.circle(360, 300, 55); p.line(400, 270, 520, 160); p.line(415, 300, 535, 190); p.circle(365, 320, 22); },
+};
+
+function doodleFor(word) {
+  const fn = DOODLES[word];
+  if (!fn) return null;
+  const p = pen();
+  fn(p);
+  return p.segs;
+}
+
+function buildOptions(word, n = 5) {
+  const opts = [word];
+  let guard = 0;
+  while (opts.length < n && guard < 400) {
+    guard += 1;
+    const w = pick(WORDS);
+    if (!opts.includes(w)) opts.push(w);
+  }
+  for (let i = opts.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [opts[i], opts[j]] = [opts[j], opts[i]];
+  }
+  return opts;
+}
+
+const normWord = (s) => String(s).toLowerCase().replace(/[\s，。！？、,.!?~～…—\-_/\\'"“”‘’()（）[\]【】]+/g, '');
+
 const ROUND_MS = 90_000;
 const REVEAL_MS = 2_500;
 const IDLE_ROOM_MS = 6 * 3600_000;
@@ -64,6 +164,7 @@ function createRoom({ groupKey = '', seedWord = '' } = {}) {
     players: new Map(), // id -> {id,name,score,ws,online}
     strokes: [], // 当前这轮已经画的东西（重连时回放）
   };
+  room.players.set(BOT_ID, { id: BOT_ID, name: BOT_NAME, score: 0, ws: null, online: true, isBot: true });
   rooms.set(code, room);
   return room;
 }
@@ -113,34 +214,89 @@ function nextDrawer(room) {
 function startRound(room) {
   clearTimeout(room.timer);
   clearTimeout(room.revealTimer);
-  const online = [...room.players.values()].filter((p) => p.online);
-  if (online.length < 2) {
+  clearTimeout(room.botGuessTimer);
+  clearTimeout(room.botDrawTimer);
+  const humans = [...room.players.values()].filter((p) => p.online && !p.isBot);
+  if (!humans.length) {
     room.phase = 'lobby';
     broadcastState(room);
-    sys(room, '至少要有 2 个人在线才能开始，把链接发到群里喊人吧。');
+    sys(room, '先进来一个人，我就陪你玩。');
     return;
   }
-  let word = room.used.size === 0 && room.seedWord ? room.seedWord : pick(WORDS);
-  for (let i = 0; i < 30 && room.used.has(word); i += 1) word = pick(WORDS);
-  if (room.used.size >= WORDS.length - 5) room.used.clear();
+  room.round += 1;
+  room.drawerId = nextDrawer(room) || humans[0].id;
+  const drawer = room.players.get(room.drawerId);
+  const botDraws = Boolean(drawer?.isBot);
+  const bank = botDraws ? Object.keys(DOODLES) : WORDS;
+  let word = '';
+  if (!botDraws && room.used.size === 0 && room.seedWord) word = room.seedWord;
+  for (let i = 0; i < 40; i += 1) {
+    if (word && !room.used.has(word)) break;
+    word = pick(bank);
+    if (!room.used.has(word)) break;
+  }
+  if (room.used.size >= bank.length - 3) room.used.clear();
   room.used.add(word);
   room.word = word;
-  room.round += 1;
-  room.drawerId = nextDrawer(room) || online[0].id;
+  room.options = buildOptions(word);
   room.strokes = [];
   room.phase = 'drawing';
   room.endAt = now() + ROUND_MS;
   broadcast(room, { t: 'clear' });
   broadcastState(room);
-  const drawer = room.players.get(room.drawerId);
   sys(room, `第 ${room.round} 轮：${drawer?.name ?? '?'} 画，其他人抢答（90 秒，${[...word].length} 个字）。`);
+  sys(room, `这轮在 5 个里：${room.options.join(' / ')}`);
   room.timer = setTimeout(() => endRound(room, '时间到'), ROUND_MS);
   room.timer.unref?.();
+  if (botDraws) botStartDrawing(room);
+  else scheduleBotGuess(room);
+}
+
+// 机器人画手：把笔画一段段发出去，看起来像在画
+function botStartDrawing(room) {
+  const segs = doodleFor(room.word);
+  if (!segs || !segs.length) return;
+  const round = room.round;
+  let i = 0;
+  const tick = () => {
+    if (!rooms.has(room.code)) return;
+    if (room.phase !== 'drawing' || room.round !== round) return;
+    const seg = segs[i];
+    i += 1;
+    if (seg) {
+      room.strokes.push(seg);
+      broadcast(room, { t: 'stroke', seg });
+    }
+    if (i < segs.length) {
+      room.botDrawTimer = setTimeout(tick, 90);
+      room.botDrawTimer.unref?.();
+    }
+  };
+  room.botDrawTimer = setTimeout(tick, 600);
+  room.botDrawTimer.unref?.();
+}
+
+// 机器人猜词：在 5 个选项里挑，偶尔挑错，像真人
+function scheduleBotGuess(room) {
+  const round = room.round;
+  const delay = 6000 + Math.random() * 12000;
+  room.botGuessTimer = setTimeout(() => {
+    if (!rooms.has(room.code) || room.phase !== 'drawing' || room.round !== round) return;
+    const bot = room.players.get(BOT_ID);
+    if (!bot) return;
+    const opts = room.options ?? [room.word];
+    const wrong = opts.filter((w) => w !== room.word);
+    const text = Math.random() < 0.55 ? room.word : pick(wrong.length ? wrong : opts);
+    submitGuess(room, bot, text);
+  }, delay);
+  room.botGuessTimer.unref?.();
 }
 
 function endRound(room, why) {
   if (room.phase !== 'drawing') return;
   clearTimeout(room.timer);
+  clearTimeout(room.botDrawTimer);
+  clearTimeout(room.botGuessTimer);
   room.phase = 'reveal';
   broadcast(room, { t: 'reveal', word: room.word, why });
   broadcastState(room);
@@ -179,7 +335,7 @@ function joinPlayer(room, name, ws) {
   return player;
 }
 
-function handleGuess(room, player, text) {
+function submitGuess(room, player, text) {
   const clean = String(text ?? '').trim().slice(0, 40);
   if (!clean) return;
   if (room.phase !== 'drawing') return;
@@ -187,9 +343,8 @@ function handleGuess(room, player, text) {
     broadcast(room, { t: 'chat', from: player.id, name: player.name, text: clean, self: true });
     return;
   }
-  const norm = (s) => String(s).toLowerCase().replace(/[\s，。！？、,.!?~～…—\-_/\\'"“”‘’()（）[\]【】]+/g, '');
-  const guess = norm(clean);
-  const target = norm(room.word);
+  const guess = normWord(clean);
+  const target = normWord(room.word);
   const hit = guess === target || (guess.includes(target) && guess.length <= target.length + 2);
   broadcast(room, { t: 'chat', from: player.id, name: player.name, text: clean });
   if (hit) {
@@ -297,7 +452,7 @@ wss.on('connection', (ws, req) => {
       return;
     }
     if (msg.t === 'guess') {
-      handleGuess(room, player, msg.text);
+      submitGuess(room, player, msg.text);
       return;
     }
     if (msg.t === 'start') {
@@ -337,7 +492,7 @@ setInterval(() => {
     } catch {}
   }
   for (const [code, room] of rooms) {
-    if (now() - room.createdAt > IDLE_ROOM_MS && ![...room.players.values()].some((p) => p.online)) {
+    if (now() - room.createdAt > IDLE_ROOM_MS && ![...room.players.values()].some((p) => p.online && !p.isBot)) {
       clearTimeout(room.timer);
       clearTimeout(room.revealTimer);
       rooms.delete(code);
