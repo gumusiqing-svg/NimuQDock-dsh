@@ -22,6 +22,7 @@ import { IdiomChain } from '../games/idiom.js';
 import { NumberBomb } from '../games/bomb.js';
 import { appendActivity } from '../log.js';
 import { ingestGroupImage } from '../persona/stickers.js';
+import { chat } from '../lib/model-api.js';
 import { classifyMood } from '../persona/lexicon.js';
 import { computeAttention, computeInterest, computeScore, detectShutdownRequest } from '../persona/engagement.js';
 import { recordDecision } from '../persona/judge-dataset.js';
@@ -435,23 +436,23 @@ export class Router {
     const prompt = '用一句不超过30字的中文描述这张图片：主体是什么、表情或情绪、图里有没有文字（有就照抄）。只输出这一句，不要解释。';
     let cap = '';
     try {
-      const res = await fetch(`${url}/api/generate`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({
-          model,
-          prompt,
-          images: [buf.toString('base64')],
-          stream: false,
-          keep_alive: '30m',
-          options: { temperature: 0, num_predict: 90, num_ctx: 2048 },
-        }),
-        signal: AbortSignal.timeout(Number(this.cfg.vision?.captionTimeoutMs ?? 20000)),
+      const v = this.cfg.vision ?? {};
+      const raw = await chat({
+        cfg: {
+          backend: v.backend ?? 'ollama',
+          url: v.captionUrl,
+          baseUrl: v.baseUrl,
+          model: v.model ?? v.captionModel,
+          apiKeyFile: v.apiKeyFile,
+          options: { temperature: 0, num_predict: 120, num_ctx: 2048 },
+        },
+        prompt,
+        images: [{ base64: buf.toString('base64'), mime: mime || 'image/png' }],
+        maxTokens: 120,
+        temperature: 0,
+        timeoutMs: Number(v.captionTimeoutMs ?? 20000),
       });
-      if (res.ok) {
-        const j = await res.json();
-        cap = String(j?.response ?? '').replace(/\s+/g, ' ').trim().slice(0, 60);
-      }
+      cap = String(raw ?? '').replace(/\s+/g, ' ').trim().slice(0, 60);
     } catch (e) {
       this.log('识图失败:', e?.message ?? e);
     }

@@ -13,6 +13,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { readJsonSafe } from '../lib/utils.js';
+import { chat } from '../lib/model-api.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const APP_ROOT = path.resolve(__dirname, '..', '..');
@@ -88,30 +89,21 @@ function sniffExt(buf) {
 async function caption(buf, mime) {
   const c = conf();
   try {
-    const ac = new AbortController();
-    const timer = setTimeout(() => ac.abort(), c.visionTimeoutMs);
-    const res = await fetch(`${c.visionUrl.replace(/\/+$/, '')}/api/generate`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      signal: ac.signal,
-      body: JSON.stringify({
+    const raw = await chat({
+      cfg: {
+        backend: c.visionBackend ?? 'ollama',
+        url: c.visionUrl,
+        baseUrl: c.visionBaseUrl,
         model: c.visionModel,
-        prompt:
-          '这是一张聊天表情包。只输出 JSON：{"desc":"一句话描述画面","text":"图上的文字，没有就空字符串",' +
-          '"tags":["最多4个中文情绪或主题标签"],"safe":true}。标签从这些里选：无语、笑死、搞笑、摆烂、可爱、' +
-          '傲娇、生气、疑惑、震惊、委屈、摸鱼、干饭、睡觉、点赞、害羞、白眼、打招呼、哭、怒、广告、低俗。' +
-          'safe 表示是否适合群聊（广告/色情/血腥/恐怖为 false）。',
-        images: [buf.toString('base64')],
-        stream: false,
-        format: 'json',
-        options: { temperature: 0 },
-      }),
+        apiKeyFile: c.visionApiKeyFile,
+        options: { temperature: 0, num_predict: 200 },
+      },
+      prompt: `这是一张聊天表情包。只输出 JSON：{"desc":"一句话描述画面","text":"图上的文字，没有就空字符串","tags":["最多4个中文情绪或主题标签"],"safe":true}。标签从这些里选：无语、笑死、搞笑、摆烂、可爱、傲娇、生气、疑惑、震惊、委屈、摸鱼、干饭、睡觉、点赞、害羞、白眼、打招呼、哭、怒、广告、低俗。safe 表示是否适合群聊（广告/色情/血腥/恐怖为 false）。`,
+      images: [{ base64: buf.toString('base64'), mime: mime || 'image/png' }],
+      json: true,
+      timeoutMs: Number(c.visionTimeoutMs ?? 20000),
     });
-    clearTimeout(timer);
-    if (!res.ok) return null;
-    const j = await res.json();
-    const raw = String(j?.response ?? '');
-    const m = raw.match(/\{[\s\S]*\}/);
+    const m = String(raw ?? '').match(/\{[\s\S]*\}/);
     if (!m) return null;
     const o = JSON.parse(m[0]);
     return {

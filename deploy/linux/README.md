@@ -44,4 +44,15 @@ journalctl --user -u nimuqdock-bridge.service -f
 
 语音（可选）：`apt-get install -y python3-pip && pip install --break-system-packages edge-tts`，然后在 `config.json` 里把 `social.voice.backend` 设为 `edge`（`breeze` 需要自己的 API key）。协议端跑在 Docker 里，桥接会自动把音频转成 `base64://` 再发，不需要额外挂载目录。
 
+云端视觉（可选，推荐）：服务器没有 GPU 时，本地 Ollama 跑不动视觉模型，可改接任意 OpenAI 兼容接口。以智谱免费模型为例，在 `config.json` 里写
+
+```json
+"vision": { "enabled": true, "backend": "openai", "baseUrl": "https://open.bigmodel.cn/api/paas/v4",
+              "model": "glm-4v-flash", "apiKeyFile": "/opt/nimuqdock/vision-api-key.txt" },
+"stickers": { "visionBackend": "openai", "visionBaseUrl": "https://open.bigmodel.cn/api/paas/v4",
+                "visionModel": "glm-4v-flash", "visionApiKeyFile": "/opt/nimuqdock/vision-api-key.txt" }
+```
+
+key 文件权限 `600`，不进仓库。不配则保持 `ollama` 行为（需要本机 11434 有视觉模型）。
+
 Windows 的现有 `.bat`、PowerShell 截图和语音路径保持不变。Linux 的网页截图使用 Chromium，Edge TTS 使用 `python3 -m edge_tts`，X11 桌面截图使用 `wmctrl` + `import`。本地判断模型可复用已有 OpenAI 兼容服务，或在 `judge.llamaServer` 指定 Linux 的 `llama-server` 路径；Windows 内置的 `llama-server.exe` 不能在 Linux 运行。

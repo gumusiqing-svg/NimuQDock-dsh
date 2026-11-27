@@ -39,7 +39,12 @@
   },
   "vision": {
     "enabled": true,
-    "maxImageBytes": 8388608
+    "maxImageBytes": 8388608,
+    "backend": "ollama",
+    "baseUrl": "https://open.bigmodel.cn/api/paas/v4",
+    "model": "glm-4v-flash",
+    "apiKeyFile": "",
+    "captionTimeoutMs": 30000
   },
   "queue": {
     "maxPerSession": 50
@@ -86,5 +91,11 @@
     "modelPath": "",
     "llamaServer": "",
     "timeoutMs": 2500
+  },
+  "stickers": {
+    "visionBackend": "ollama",
+    "visionBaseUrl": "https://open.bigmodel.cn/api/paas/v4",
+    "visionModel": "glm-4v-flash",
+    "visionApiKeyFile": ""
   }
 }
