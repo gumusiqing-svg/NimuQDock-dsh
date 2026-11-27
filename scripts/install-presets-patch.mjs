@@ -64,9 +64,13 @@ export function buildPresetBlock({ dshHome = DSH_HOME, repo = REPO } = {}) {
   const rows = [];
   for (const preset of PRESETS) {
     const base = path.join(dshHome, '.agent-presets', preset.dir);
-    let body = readIfExists(path.join(base, 'agent.cordis.yml'));
+    const repoBase = path.join(repo, 'dsh', 'agent-presets', preset.dir);
+    // 已安装的优先（__NODE__/__REPO__ 已替换），缺失时退回仓库源文件
+    let body = readIfExists(path.join(base, 'agent.cordis.yml')) || readIfExists(path.join(repoBase, 'agent.cordis.yml'));
     if (!body) continue;
-    const meta = parsePresetMeta(readIfExists(path.join(base, 'preset.yml')));
+    const metaText =
+      readIfExists(path.join(base, 'preset.yml')).trim() || readIfExists(path.join(repoBase, 'preset.yml'));
+    const meta = parsePresetMeta(metaText);
 
     body = sanitizeCwdVars(body)
       .replaceAll('__NODE__', process.execPath)
