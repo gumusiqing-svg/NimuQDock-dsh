@@ -1,7 +1,7 @@
 // NimuQDock-dsh 主入口：把 DeepSeek Harness 的 AI 停靠进 QQ 的对接坞。
 //
 // 链路：
-//   QQ 消息 → NapCat (OneBot v11 WS) → OneBot11Client → Router.handleIncoming
+//   QQ 消息 → 协议端 SnowLuma/NapCat (OneBot v11 WS) → OneBot11Client → Router.handleIncoming
 //     → SessionManager.ensureSession → DSH session.prompt (POST /api/session.prompt)
 //   DSH agent 回复/提问/审批 → GET /api/events.mux (SSE) → pump.js → Sender → QQ
 //
@@ -165,8 +165,9 @@ async function main() {
   log(`DSH 协议：${isV2 ? '0.2.x' : '0.1.x'} | 鉴权：${dshAuth.describe()}`);
   const sessions = new SessionManager({ api, cfg, state: { sessions: loadSessions() }, log });
 
-  // NapCat OneBot11 客户端（正向 WS + HTTP 动作）
-  const bot = new OneBot11Client(cfg.napcat);
+  // 协议端 OneBot11 客户端（正向 WS + HTTP 动作）：SnowLuma 或 NapCat 都走这套
+  const protocolName = cfg.protocol === 'napcat' ? 'NapCat' : 'SnowLuma';
+  const bot = new OneBot11Client(cfg.onebot ?? cfg.napcat);
 
   const sender = new Sender({ bot, cfg, log, knownTokens: () => router.knownAgentTokens });
 
@@ -303,16 +304,16 @@ async function main() {
   checkDsh(); // fire-and-forget，不阻塞后续装配
   const dshTimer = setInterval(checkDsh, cfg.dshCheckIntervalMs ?? 5000);
 
-  // NapCat 事件接线
+  // 协议端事件接线
   bot.on('open', () => {
     runtime.napcatConnected = true;
-    log(`NapCat 已连接：${cfg.napcat.wsUrl}`);
+    log(`协议端已连接（${protocolName}）：${cfg.onebot.wsUrl}`);
   });
   bot.on('close', () => {
     runtime.napcatConnected = false;
-    log('NapCat 连接断开，重连中…');
+    log('协议端连接断开，重连中…');
   });
-  bot.on('error', (error) => log('NapCat 错误:', error?.message ?? error));
+  bot.on('error', (error) => log('协议端错误:', error?.message ?? error));
   bot.on('message', (msg) => {
     router.handleIncoming(msg).catch((error) => log('处理消息出错:', error?.message ?? error));
   });
@@ -323,13 +324,13 @@ async function main() {
     router.handleNotice(event).catch((error) => log('处理 notice 出错:', error?.message ?? error));
   });
   bot.on('lifecycle', (data) => {
-    if (data?.self_id != null) log(`NapCat 已上线（QQ ${data.self_id}）`);
+    if (data?.self_id != null) log(`协议端已上线（QQ ${data.self_id}）`);
   });
 
-  // 连接 NapCat（内部自动重连，不阻塞主流程）
+  // 连接协议端（内部自动重连，不阻塞主流程）
   bot.connect().then(() => {
     if (bot.nickname) log(`机器人昵称: ${bot.nickname}`);
-  }).catch((error) => log('NapCat 连接失败（将持续重试）:', error?.message ?? error));
+  }).catch((error) => log('协议端连接失败（将持续重试）:', error?.message ?? error));
 
   // 控制台（鉴权 token：配置值或自动生成）
   const consoleToken = loadOrCreateConsoleToken(cfg.console?.token);

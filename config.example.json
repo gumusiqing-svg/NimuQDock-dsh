@@ -5,6 +5,12 @@
     "model": "deepseek-v4-flash-vision-exp",
     "reasoningEffort": "low"
   },
+  "protocol": "snowluma",
+  "onebot": {
+    "wsUrl": "ws://127.0.0.1:3001",
+    "httpUrl": "http://127.0.0.1:3000",
+    "accessToken": ""
+  },
   "napcat": {
     "wsUrl": "ws://127.0.0.1:3001",
     "httpUrl": "http://127.0.0.1:3000",

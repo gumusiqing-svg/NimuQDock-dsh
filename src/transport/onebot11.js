@@ -197,7 +197,7 @@ export class OneBot11Client extends EventEmitter {
           settled = true;
           this.connected = false;
           try { socket.close(); } catch {}
-          notifyFirstError(new Error(`NapCat WebSocket 握手超时：${url}`));
+          notifyFirstError(new Error(`协议端 WebSocket 握手超时：${url}`));
           resolve(false);
         }
       }, 15000);
@@ -261,7 +261,7 @@ export class OneBot11Client extends EventEmitter {
         clearTimeout(handshakeTimer);
         this.connected = false;
         if (!opened) {
-          notifyFirstError(new Error(`NapCat WebSocket 连接失败：${url}`));
+          notifyFirstError(new Error(`协议端 WebSocket 连接失败：${url}`));
           // 关键：error 不保证随后一定有 close 事件。不在这里收尾，
           // _openOnce 的 Promise 会永远挂起，重连循环随之卡死（表现为 NapCat
           // 恢复后桥接一直 napcatConnected:false，只能手工重启）。

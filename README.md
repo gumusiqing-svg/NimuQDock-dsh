@@ -8,8 +8,8 @@
 
 **把 DeepSeek Harness 的 AI 停靠进 QQ 的对接坞 · 带人格引擎的仿真群友：心情、精力、记忆，像真人一样潜水与参与**
 
-[![GitHub stars](https://img.shields.io/github/stars/gumusiqing-svg/NimuQDock-dsh?style=flat-square&label=Stars&color=b48ccd)](https://github.com/gumusiqing-svg/NimuQDock-dsh)
-[![License](https://img.shields.io/github/license/gumusiqing-svg/NimuQDock-dsh?style=flat-square&label=License&color=b48ccd)](https://github.com/gumusiqing-svg/NimuQDock-dsh/blob/main/LICENSE)
+[![GitHub stars](https://img.shields.io/github/stars/NimuStudio/NimuQDock-dsh?style=flat-square&label=Stars&color=b48ccd)](https://github.com/NimuStudio/NimuQDock-dsh)
+[![License](https://img.shields.io/github/license/NimuStudio/NimuQDock-dsh?style=flat-square&label=License&color=b48ccd)](https://github.com/NimuStudio/NimuQDock-dsh/blob/main/LICENSE)
 [![Node](https://img.shields.io/badge/Node-%E2%89%A522.13-6aa055?style=flat-square)](https://nodejs.org)
 [![DeepSeek Harness](https://img.shields.io/badge/DeepSeek%20Harness-0.2.1--rc.2-f6f4f7?style=flat-square&labelColor=2a2430&color=b48ccd)](https://github.com/deepseek-ai/deepseek-harness)
 [![NapCat](https://img.shields.io/badge/QQ-NapCat%20OneBot%20v11-6aa055?style=flat-square)](https://github.com/NapNeko/NapCatQQ)
@@ -26,8 +26,8 @@
 
 | 方式 | 链接 | 说明 |
 |---|---|---|
-| **exe（图形安装器，约 30 MB）** | [GitHub Releases](https://github.com/gumusiqing-svg/NimuQDock-dsh/releases/latest) | 自动检测本机组件，勾选要装的 DSH / NapCat / 判断模型 |
-| **国内加速**（推荐） | [gh-proxy 直链](https://gh-proxy.com/https://github.com/gumusiqing-svg/NimuQDock-dsh/releases/latest/download/NimuQDock-dsh-latest-setup.exe) | 固定文件名，始终指向最新版 |
+| **exe（图形安装器，约 30 MB）** | [GitHub Releases](https://github.com/NimuStudio/NimuQDock-dsh/releases/latest) | 自动检测本机组件，勾选要装的 DSH / NapCat / 判断模型 |
+| **国内加速**（推荐） | [gh-proxy 直链](https://gh-proxy.com/https://github.com/NimuStudio/NimuQDock-dsh/releases/latest/download/NimuQDock-dsh-latest-setup.exe) | 固定文件名，始终指向最新版 |
 | **zip 完整离线包** | Releases 页面的 Assets | 内置 0.6B 模型与推理引擎，解压即用，适合网络不好 |
 
 > 安装器下载 NapCat、推理引擎、判断模型时会自动走国内镜像；只有 exe 本身需要走上面的加速链接。
@@ -40,7 +40,7 @@ NimuQDock-dsh 把 DeepSeek Harness 的 agent 请进 QQ 群和私聊：群里有�
 一条消息的旅程：
 
 ```
-① 群友在 QQ 发言（NapCat 以 OneBot v11 协议上报）
+① 群友在 QQ 发言（协议端 SnowLuma / NapCat 以 OneBot v11 协议上报）
         │
         ▼
 ② 桥接进程把消息投入对应的 DSH 会话
@@ -62,7 +62,7 @@ flowchart TB
         G["QQ 群"]
         P["QQ 私聊"]
     end
-    NC["NapCat OneBot v11"]
+    NC["协议端 SnowLuma / NapCat<br/>OneBot v11"]
     subgraph BRIDGE["NimuQDock-dsh 桥接"]
         R["消息路由 / 会话管理"]
         PE["人格引擎：心情 精力 记忆 参与评分"]
@@ -79,7 +79,7 @@ flowchart TB
     DSH --> R
 ```
 
-- **QQ 侧**：NapCat 负责接入 QQ 协议，把群/私聊消息以 OneBot v11 协议上报
+- **QQ 侧**：协议端（SnowLuma 或 NapCat）接入 QQ 协议，把群/私聊消息以 OneBot v11 协议上报
 - **桥接进程**：收到消息后路由到对应 DSH 会话；agent 的回复（含提问、工具审批）原路发回 QQ
 - **人格引擎**（agent 模式）：用心情/精力/记忆计算参与意愿，决定"这条要不要接"
 - **Web 控制台**：本地管理界面，可切换模式、调人格、管白名单、发远程指令
@@ -105,18 +105,9 @@ flowchart TB
 - 🎛️ **Web 控制台**（玻璃拟态 UI）：人格状态可视化调节、白名单管理、角色卡管理、远程指令面板（完整工具会话）、记忆/日志/会话管理
 - 🚀 **远程指令面板**：登录控制台即可让 DSH 的完整工具（pwsh/文件等）执行任务，结果回显——不经 QQ 传输层
 
-## v0.7.0 新增
-
-- 🧩 **SnowLuma 协议端**：不用退出自己的 QQ，直接注入运行中的 QQNT；断线后自动重注入（NapCat 方案仍保留）。脚本与步骤见 [`snowluma/README.md`](snowluma/README.md)
-- 🗂️ **跨群记忆库**：每条入站消息落盘 SQLite（非白名单群也记），二元组全文索引。在 A 群说过的事，B 群提起来也能接上；说话人在本群才点名"你之前说过"，否则只说"之前听人说过"
-- 🔁 **上下文轮换**：会话超过 55 万 token 且闲置 30 分钟后，让模型先写一份交接摘要 + 最近 30 条原文，再换新会话并归档旧的——不再撞上 100 万 token 窗口整段作废
-- 🗣️ **在线语音**：breeze 在线 TTS，中文 Xiaoyi / 含假名自动切日文 Nanami；当日额度用完自动改文字说"今天的话说完了"
-- @ **模糊匹配**：名字打错一个字也能 @ 对（成员表拉不到时用记忆库补），可一次 @ 多人
-- 🖼️ **表情包分条**：文字和表情包拆成两条发送，更像真人
-
 ## 一键安装（Windows）
 
-去 [Releases](https://github.com/gumusiqing-svg/NimuQDock-dsh/releases/latest) 下载安装包（含全部依赖，无需 npm install）：
+去 [Releases](https://github.com/NimuStudio/NimuQDock-dsh/releases/latest) 下载安装包（含全部依赖，无需 npm install）：
 
 | 方式 | 大小 | 操作 |
 |---|---|---|
@@ -167,29 +158,32 @@ dsh web
 npm install
 ```
 
-### ② 让协议端上线
+### ② 让协议端上线（SnowLuma / NapCat 二选一）
 
-> **两种协议端任选**：
-> - **SnowLuma（v0.7.0 起，推荐）**：不注入 QQ 进程，跑 `snowluma/pkg`，只需一个登录着的 QQNT；断线后 `autostart.bat` 会自动重注入。目录结构见 `部署说明.md`。
-> - **NapCat**：下面这套流程，Windows 用 Shell 版、Linux 用 Docker 版。
+桥接只认 **OneBot v11**，协议端用哪个都行；`config.json` 的 `protocol` 只影响日志措辞，功能一致。
 
-> **版本选择**：**Windows** 用 **Shell 版**（需先安装 QQ 客户端 QQNT，扫码登录）；**Linux 服务器**用 **Docker 版**（镜像自带 Linux QQ）。以下步骤以 Windows Shell 版为例。
+| 协议端 | 说明 |
+|---|---|
+| **SnowLuma**（默认） | 注入进 QQNT，随 QQ 一起跑；本仓库提供 `snowluma/` 目录、`snowluma-inject.ps1`、`snowluma-webui.cmd.example`、`start-snowluma.bat`，详见 `snowluma/README.md` |
+| **NapCat** | 老牌方案：Windows 用 Shell 版（需 QQNT），Linux 用 Docker 版。已有 NapCat 的用户填 `"protocol": "napcat"` 即可继续用 |
 
-1. 下载 NapCat 并按官方教程把它接入你的 QQ 账号（扫码登录，会要求已安装 QQ 客户端）。
-2. 打开 NapCat WebUI：`http://127.0.0.1:6099/webui`（默认口令 `napcat`）。
-3. 进入 **网络配置**，新建两个连接，**消息格式都选 `array`**：
-   - **HTTP 服务端**：`127.0.0.1:3005`（端口可自定义；用 `start.bat` 自动安装时，若 3000 被别的程序占用会自动改用 3005 并写进 `config.json`）
-   - **WebSocket 服务端**：`127.0.0.1:3001`
-4. 如果在 WebUI 里设置了 accessToken，记下来，下一步填进 `config.json`；两边都留空也可以，但必须一致。
+无论用哪个，都要在协议端里开两个服务，**消息格式选 `array`**：
 
-> 用 `start.bat` 自动安装时不用手动做这一步：桥接会生成 `onebot11_<QQ号>.json` 并自动避开被占用的端口，实际端口以 `config.json` 的 `napcat.wsUrl`/`httpUrl` 为准。
+- **HTTP 服务端**：`127.0.0.1:3000`
+- **WebSocket 服务端**：`127.0.0.1:3001`
 
-生成的 OneBot11 配置在 NapCat 目录的 `config/onebot11_<QQ号>.json`。
+然后写进 `config.json`：
 
-> **用自己的 QQ 时注意**：NapCat 需要把 QQ 重新拉起才能注入，所以启动机器人会把你当前登录的 QQ 退出。
-> 想两边同时用，给机器人单独准备一份 QQ（把现有 QQ 安装目录整个复制一份即可），然后在 `config.json` 里设置
-> `"napcat": { "qqPath": "D:\\QQ-bot\\QQ.exe" }` —— `start.bat` 会优先用这个路径，你自己的 QQ 不受影响。
+```json
+"protocol": "snowluma",
+"onebot": { "wsUrl": "ws://127.0.0.1:3001", "httpUrl": "http://127.0.0.1:3000", "accessToken": "" }
+```
 
+> 旧配置里的 `napcat: { wsUrl, httpUrl, accessToken }` 仍然有效（自动映射到 `onebot`），不必改动。
+> `start.bat` 会根据 `protocol` 决定：SnowLuma 模式只等待/尝试注入协议端；NapCat 模式仍会自动下载并启动 NapCat。
+
+> **自己的 QQ 与机器人别共用一份客户端**：NapCat 注入会重启 QQ；SnowLuma 也要求 QQ 保持登录且桌面会话不注销。
+> 想两边同时用，给机器人单独准备一份 QQ 安装目录（NapCat 下配置 `"napcat": { "qqPath": "D:\\QQ-bot\\QQ.exe" }`）。
 
 
 ### 接话判断：规则 / 本地模型（可选）
@@ -246,10 +240,11 @@ copy config.example.json config.json
 |---|---|
 | `dsh.baseUrl` | DSH Web 服务地址，默认 `http://127.0.0.1:3080` |
 | `dsh.provider` / `dsh.model` / `dsh.reasoningEffort` | 模型供应商 / 模型名 / 推理强度（`off`/`low`/`high`/`max`）；若你的 DSH 没有示例中的模型，改成 DSH 设置页里可用的即可。**回复慢就调低推理强度**（`low` 比 `max` 快 30%~45%，闲聊足够） |
-| `napcat.wsUrl` | NapCat WebSocket 服务端地址，默认 `ws://127.0.0.1:3001` |
-| `napcat.httpUrl` | NapCat HTTP 服务端地址，默认 `http://127.0.0.1:3000`；自动安装时若 3000 被占用会改用空闲端口并写回这里（**别填成 WS 端口**） |
-| `napcat.qqPath` | 机器人专用的 QQ 路径（留空自动检测）。NapCat 注入会重启 QQ，填一份独立的 QQ 可避免退出你自己的 QQ |
-| `napcat.accessToken` | 与 WebUI 里设置的 accessToken 一致，未配置留空 |
+| `protocol` | 协议端类型：`snowluma`（默认）或 `napcat`，只影响日志措辞 |
+| `onebot.wsUrl` | 协议端 WebSocket 服务端地址，默认 `ws://127.0.0.1:3001` |
+| `onebot.httpUrl` | 协议端 HTTP 服务端地址，默认 `http://127.0.0.1:3000`（**别填成 WS 端口**） |
+| `onebot.accessToken` | 与协议端里设置的 accessToken 一致，未配置留空 |
+| `napcat.*`（旧字段） | 兼容用：没写 `onebot` 时自动映射过去；`napcat.qqPath` 仅在 NapCat 模式下生效 |
 | `ownerQQ` | 管理员 QQ 号（agent 模式的私聊唤醒、管理操作等） |
 | `agentPreset` | chat 模式使用的 DSH agent preset，默认 `qq-chat` |
 | `agentPresetAgent` | agent 模式使用的 DSH agent preset，默认 `qq-agent` |
@@ -353,7 +348,7 @@ npm run test-onebot      # NapCat 连接
 
 ## 讨论
 
-💬 有问题或想交流？欢迎来 [GitHub Discussions](https://github.com/gumusiqing-svg/NimuQDock-dsh/discussions) 聊聊。
+💬 有问题或想交流？欢迎来 [GitHub Discussions](https://github.com/NimuStudio/NimuQDock-dsh/discussions) 聊聊。
 
 加入 **Nimu Studio 用户交流群**：QQ 群 `1097466590`（或加作者 QQ `2998827169`），一起交流、反馈、催更。
 

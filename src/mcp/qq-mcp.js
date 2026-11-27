@@ -5,7 +5,7 @@
 //   不暴露任何管理类动作（禁言、踢人、改群设置、文件上传下载等）。
 // - 发送类工具强制白名单：目标群/私聊必须命中 config.json 的 allow/deny，
 //   否则拒绝 —— agent 只能往被允许的地方发消息。
-// - 所有调用走 NapCat OneBot11 HTTP API（napcat.httpUrl + accessToken）。
+// - 所有调用走协议端 OneBot11 HTTP API（onebot.httpUrl + accessToken；旧字段名 napcat 仍兼容）。
 // - 消息用结构化段（array）发送，文本段自动 CQ 转义，杜绝 CQ 码注入。
 //
 // chat 模式工具（已实现）：
@@ -89,7 +89,7 @@ const server = new McpServer({ name: 'napcat', version: '0.1.0' });
 
 server.tool(
   'qq_status',
-  '查询 QQ 登录状态（NapCat 是否在线）。',
+  '查询 QQ 登录状态（协议端是否在线）。',
   {},
   async () => {
     return jsonResult(await bot.getStatus());

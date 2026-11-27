@@ -1,3 +1,11 @@
+## [0.7.1] - 2026-11-27
+
+### 变更
+
+- **协议无关**：新增 `protocol`（`snowluma` / `napcat`）与 `onebot` 配置块；旧 `napcat` 字段自动映射，老配置无需改动。
+- 日志与错误文案统一为「协议端」，不再把 NapCat 写死；`start.bat` 在 SnowLuma 模式下跳过 QQ 扫描与 NapCat 启动，只等待/注入协议端。
+- README 与 `config.example.json` 改为 SnowLuma 优先，NapCat 保留为可选方案。
+
 # 更新日志（Changelog）
 
 本文件按版本记录 NimuQDock-dsh 的功能与修复，**面向用户**：只写用户能感知的变化；

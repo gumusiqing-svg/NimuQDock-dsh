@@ -3,7 +3,7 @@
 //   1. 首次运行：填写「管理员QQ + 机器人QQ」→ 自动写 config.json
 //   2. 安装 DSH 预设/插件（到本目录 .dsh）
 //   3. 启动 DSH（便携版，本目录 node_modules；本机在跑且含识图则复用）
-//   4. 下载/启动 NapCat（本目录 NapCatShell，写 onebot11 配置 + launcher-user.bat <机器人> 扫码）
+//   4. 拉起协议端：protocol=snowluma（默认）只等待/注入 SnowLuma；protocol=napcat 走旧 NapCat 流程
 //   5. 启动桥接 → 浏览器自动打开 Web 控制台
 import fs from 'node:fs';
 import path from 'node:path';
@@ -93,7 +93,7 @@ async function ensureConfig() {
     bot = await ask('② 机器人的QQ号（扫码登录用）');
   }
   if (!admin) { console.log('⚠️ 未填管理员QQ号（可稍后编辑 config.json 的 ownerQQ）。'); }
-  if (!bot) { console.log('⚠️ 未填机器人QQ号（若 NapCat 未上线，稍后需手动扫码）。'); }
+  if (!bot) { console.log('⚠️ 未填机器人QQ号（协议端还没上线时，稍后需手动让机器人在线）。'); }
 
   let base;
   try {
@@ -108,10 +108,13 @@ async function ensureConfig() {
     base.allow.groups = base.allow.groups ?? [];
     base.allowAllWhenEmpty = false;
   }
-  base.napcat = base.napcat ?? {};
-  base.napcat.wsUrl = base.napcat.wsUrl || 'ws://127.0.0.1:3001';
-  base.napcat.httpUrl = base.napcat.httpUrl || 'http://127.0.0.1:3000';
-  base.napcat.accessToken = base.napcat.accessToken ?? '';
+  base.protocol = String(base.protocol ?? 'snowluma').toLowerCase();
+  const legacy = base.napcat ?? {};
+  base.onebot = {
+    wsUrl: base.onebot?.wsUrl || legacy.wsUrl || 'ws://127.0.0.1:3001',
+    httpUrl: base.onebot?.httpUrl || legacy.httpUrl || 'http://127.0.0.1:3000',
+    accessToken: base.onebot?.accessToken ?? legacy.accessToken ?? '',
+  };
   base.console = base.console ?? {};
   base.console.autoOpen = true;
   try {
@@ -413,6 +416,49 @@ async function waitOneBot(seconds = 180) {
   return false;
 }
 
+/**
+ * 按 config.protocol 拉起协议端。
+ * snowluma（默认）：SnowLuma 自带 OneBot 服务，本脚本只等 3001；缺凭据时提示手动上线，必要时调 snowluma-inject.ps1。
+ * napcat：保持旧流程（下载/启动 NapCat + 扫码）。
+ */
+async function ensureProtocol(bot) {
+  const cfgPath = path.join(ROOT, 'config.json');
+  let cfg = {};
+  try { cfg = JSON.parse(fs.readFileSync(cfgPath, 'utf8')); } catch {}
+  const protocol = String(cfg.protocol ?? 'snowluma').toLowerCase();
+
+  if (protocol === 'napcat') {
+    await ensureNapCat(bot);
+    return;
+  }
+
+  console.log('  协议端：SnowLuma（需本机已装 SnowLuma，并已让 QQ 登录机器人号）');
+  if (await probePort(napcatWsPort)) {
+    console.log('  ✅ SnowLuma 已在 3001 监听');
+    return;
+  }
+
+  const webui = path.join(ROOT, 'snowluma-webui.cmd');
+  const inject = path.join(ROOT, 'snowluma-inject.ps1');
+  if (!fs.existsSync(webui)) {
+    console.log('  ⚠️ 缺少 snowluma-webui.cmd（WebUI 凭据），无法自动注入。');
+    console.log('     复制 snowluma-webui.cmd.example 为 snowluma-webui.cmd 并填入账号密码，或手动启动 SnowLuma。');
+  } else if (fs.existsSync(inject)) {
+    console.log('  → 尝试注入 SnowLuma（让 QQ 加载协议端）…');
+    try {
+      spawnSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', inject], { stdio: 'inherit', cwd: ROOT });
+    } catch (error) {
+      console.log('  ⚠️ 注入失败：' + (error?.message ?? error));
+    }
+  }
+
+  if (await waitOneBot(120)) {
+    console.log('  ✅ SnowLuma 已上线');
+  } else {
+    console.log('  ⚠️ 3001 还没起来；桥接会照常启动并持续重连。请检查 SnowLuma 是否运行、QQ 是否登录。');
+  }
+}
+
 /** 准备并启动 NapCat：下载(缺失时) → 写 onebot11 配置 → launcher-user.bat <机器人> 扫码 → 等端口。 */
 async function ensureNapCat(bot) {
   // 只认 OneBot WS 端口：HTTP 3000 经常被用户其它程序占用（本机就是），用它判断会误判“已就绪”
@@ -708,8 +754,8 @@ async function main() {
   console.log('\n[5/7] 判断模型（可选）…');
   await ensureJudgeModel();
 
-  console.log('\n[6/7] NapCat + 机器人上线 …');
-  await ensureNapCat(bot);
+  console.log('\n[6/7] 协议端 + 机器人上线 …');
+  await ensureProtocol(bot);
 
   console.log('\n[7/7] 启动桥接 …');
   await startBridge(dshHome);
