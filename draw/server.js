@@ -127,7 +127,7 @@ function buildOptions(word, n = 5) {
 
 const normWord = (s) => String(s).toLowerCase().replace(/[\s，。！？、,.!?~～…—\-_/\\'"“”‘’()（）[\]【】]+/g, '');
 
-const ROUND_MS = Number(process.env.DRAW_ROUND_MS ?? 90_000);
+const ROUND_MS = Number(process.env.DRAW_ROUND_MS ?? 60_000);
 const REVEAL_MS = 2_500;
 const IDLE_ROOM_MS = 6 * 3600_000;
 
@@ -183,6 +183,7 @@ function publicState(room, forId) {
     players,
     word: forId && forId === room.drawerId ? room.word : '',
     wordLen: room.word ? [...room.word].length : 0,
+    cat: room.phase === 'picking' ? '' : room.cat || '',
   };
 }
 
@@ -211,7 +212,7 @@ function nextDrawer(room) {
   return next.id;
 }
 
-// —— 出题：在线生成词库（智谱 glm-4-flash），带缓存与离线兜底 ——
+// —— 出题：在线生成词库（智谱 glm-4-flash），每词带类型；带缓存与离线兜底 ——
 const WORD_KEY_FILE = process.env.DRAW_KEY_FILE ?? '/opt/nimuqdock/vision-api-key.txt';
 const WORD_AI = {
   baseUrl: process.env.DRAW_AI_BASE ?? 'https://open.bigmodel.cn/api/paas/v4',
@@ -219,14 +220,32 @@ const WORD_AI = {
 };
 const WORD_CACHE_FILE = path.join(HERE, 'words-cache.json');
 const WORD_TTL_MS = 30 * 60_000;
+const CATS = ['成语', '风景', '物品', '行为', '动物', '食物', '运动', '自然现象', '人物', '交通工具', '建筑', '植物'];
 let wordCache = { at: 0, items: [] };
 let wordInflight = null;
+
+const DOODLE_CATS = {
+  太阳: '自然现象', 月亮: '自然现象', 星星: '自然现象', 云: '自然现象', 山: '风景', 彩虹: '自然现象',
+  雪人: '人物', 树: '植物', 花: '植物', 猫: '动物', 鱼: '动物', 鸟: '动物',
+  房子: '建筑', 汽车: '交通工具', 船: '交通工具', 火箭: '交通工具', 飞机: '交通工具',
+  雨伞: '物品', 气球: '物品', 杯子: '物品', 书: '物品', 铅笔: '物品', 眼镜: '物品',
+  帽子: '物品', 钥匙: '物品', 钟: '物品', 手机: '物品', 灯泡: '物品', 吉他: '物品',
+  蛋糕: '食物', 苹果: '食物', 香蕉: '食物', 西瓜: '食物', 冰淇淋: '食物',
+  火柴人: '人物', 笑脸: '人物', 足球: '运动', 篮球: '运动',
+};
+
+function normItem(o) {
+  if (typeof o === 'string') return { w: o, c: '常见东西' };
+  const w = String(o?.w ?? o?.word ?? '').trim();
+  const c = String(o?.c ?? o?.cat ?? o?.type ?? '').trim() || '常见东西';
+  return w ? { w, c } : null;
+}
 
 function loadWordCache() {
   try {
     const j = JSON.parse(fs.readFileSync(WORD_CACHE_FILE, 'utf8'));
     if (Array.isArray(j.items) && j.items.length) {
-      wordCache = { at: Number(j.at) || 0, items: j.items.filter((w) => typeof w === 'string') };
+      wordCache = { at: Number(j.at) || 0, items: j.items.map(normItem).filter(Boolean) };
     }
   } catch {}
 }
@@ -239,10 +258,12 @@ function saveWordCache() {
 
 async function fetchAiWords(count = 12) {
   const key = fs.readFileSync(WORD_KEY_FILE, 'utf8').trim();
-  const cat = pick(['成语', '风景', '物品', '行为', '动物', '食物', '运动', '自然现象', '人物', '交通工具']);
-  const prompt = `出 ${count} 个「你画我猜」的词，这次偏「${cat}」这一类的多，也可以掺一点别的类型。
-要求：每个 2~4 个字、具体、能画出来、生活里常见；不要重复；不要带解释。
-只输出 JSON：{"words":["词1","词2"]}`;
+  const cat = pick(CATS);
+  const prompt = `请给 ${count} 个你画我猜的题目词，其中一半左右属于「${cat}」。
+每个词要：2~4 个汉字、是具体的名词或动作、画得出来、生活里常见、互不重复。
+每个词再配一个类型，类型只能从这些里选：${CATS.join('、')}。注意：类型名本身不能当作词。
+返回 JSON，键是 words，值是对象数组，每个对象有 w（词）和 c（类型）。
+示例格式：{"words":[{"w":"某词","c":"某类型"}]}`;
   const r = await fetch(`${WORD_AI.baseUrl}/chat/completions`, {
     method: 'POST',
     headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' },
@@ -253,7 +274,7 @@ async function fetchAiWords(count = 12) {
         { role: 'user', content: prompt },
       ],
       temperature: 0.9,
-      max_tokens: 400,
+      max_tokens: 500,
     }),
     signal: AbortSignal.timeout(15000),
   });
@@ -263,9 +284,16 @@ async function fetchAiWords(count = 12) {
   const m = txt.match(/\{[\s\S]*\}/);
   if (!m) throw new Error('ai 返回没有 JSON');
   const obj = JSON.parse(m[0]);
-  return (Array.isArray(obj.words) ? obj.words : [])
-    .map((w) => String(w).trim())
-    .filter((w) => w.length >= 2 && w.length <= 5);
+  const list = Array.isArray(obj.words) ? obj.words : [];
+  const clean = list
+    .map(normItem)
+    .filter((o) => o && o.w.length >= 2 && o.w.length <= 5)
+    .filter((o) => !CATS.includes(o.w) && !CATS.includes(o.w.replace(/类$/, '')))
+    .map((o) => ({ w: o.w, c: CATS.includes(o.c) ? o.c : '常见东西' }));
+  const uniq = [];
+  for (const it of clean) if (!uniq.some((u) => u.w === it.w)) uniq.push(it);
+  if (uniq.length < Math.min(6, count)) throw new Error(`ai 出的词太少（${uniq.length}）`);
+  return uniq;
 }
 
 async function ensureWords(force = false) {
@@ -275,10 +303,17 @@ async function ensureWords(force = false) {
   wordInflight = (async () => {
     try {
       const got = await fetchAiWords(12);
-      const merged = [...got, ...wordCache.items].filter((w, i, a) => a.indexOf(w) === i).slice(0, 240);
+      const seen = new Set();
+      const merged = [];
+      for (const it of [...got, ...wordCache.items]) {
+        if (!it || seen.has(it.w)) continue;
+        seen.add(it.w);
+        merged.push(it);
+        if (merged.length >= 240) break;
+      }
       wordCache = { at: Date.now(), items: merged };
-      console.log(`[draw] 在线出题：新来 ${got.length} 个词，词库共 ${merged.length} 个（例：${got.slice(0,5).join("/")}）`);
       saveWordCache();
+      console.log(`[draw] 在线出题：新来 ${got.length} 个词，词库共 ${merged.length} 个（例：${got.slice(0, 5).map((o) => `${o.w}/${o.c}`).join('，')}）`);
       return wordCache.items;
     } catch (e) {
       console.log('[draw] 在线出题失败，用本地词库兜底：', e?.message ?? e);
@@ -293,13 +328,13 @@ async function ensureWords(force = false) {
 
 async function drawWords(n = 5) {
   const items = await ensureWords();
-  const pool = items.length >= n ? items : [...items, ...WORDS];
+  const pool = items.length >= n ? items : [...items, ...WORDS.map((w) => ({ w, c: '常见东西' }))];
   const out = [];
   let guard = 0;
   while (out.length < n && guard < 200) {
     guard += 1;
-    const w = pick(pool);
-    if (!out.includes(w)) out.push(w);
+    const it = pick(pool);
+    if (it && !out.some((o) => o.w === it.w)) out.push(it);
   }
   return out;
 }
@@ -311,7 +346,7 @@ function pickDrawable(n = 5) {
   while (out.length < n && guard < 300) {
     guard += 1;
     const w = pick(keys);
-    if (!out.includes(w)) out.push(w);
+    if (!out.some((o) => o.w === w)) out.push({ w, c: DOODLE_CATS[w] ?? '常见东西' });
   }
   return out;
 }
@@ -338,6 +373,7 @@ async function startRound(room) {
   const options = botDraws ? pickDrawable(5) : await drawWords(5);
   room.options = options;
   room.word = '';
+  room.cat = '';
   room.strokes = [];
   room.phase = 'picking';
   room.endAt = 0;
@@ -345,7 +381,9 @@ async function startRound(room) {
   broadcastState(room);
   sys(room, `第 ${room.round} 轮：${drawer?.name ?? '?'} 画，其他人准备抢答。`);
   if (botDraws) {
-    room.word = pick(options);
+    const o = pick(options);
+    room.word = o.w;
+    room.cat = o.c;
     beginDrawing(room);
     return;
   }
@@ -353,7 +391,9 @@ async function startRound(room) {
     drawer.ws.send(JSON.stringify({ t: 'options', round: room.round, words: options }));
   } else {
     // 画手不在线就别卡住：随机定一个词，直接开画
-    room.word = pick(options);
+    const o = pick(options);
+    room.word = o.w;
+    room.cat = o.c;
     beginDrawing(room);
   }
 }
@@ -363,7 +403,8 @@ function beginDrawing(room) {
   room.phase = 'drawing';
   room.endAt = now() + ROUND_MS;
   broadcastState(room);
-  sys(room, `开始画了：${[...room.word].length} 个字，抢答。`);
+  const cat = room.cat ? `${room.cat}，` : '';
+  sys(room, `开始画了：${cat}${[...room.word].length} 个字，抢答。`);
   room.timer = setTimeout(() => endRound(room, '时间到'), ROUND_MS);
   room.timer.unref?.();
   const drawer = room.players.get(room.drawerId);
@@ -371,13 +412,15 @@ function beginDrawing(room) {
   else scheduleBotGuess(room);
 }
 
-// 画手选词：只有画手本人收到这 5 个候选
+// 画手选词：只有画手本人收到候选，选一个再开画
 function chooseWord(room, player, word) {
   if (room.phase !== 'picking') return false;
   if (player.id !== room.drawerId) return false;
   const w = String(word ?? '').trim();
-  if (!w || !(room.options ?? []).includes(w)) return false;
-  room.word = w;
+  const hit = (room.options ?? []).find((o) => o.w === w);
+  if (!hit) return false;
+  room.word = hit.w;
+  room.cat = hit.c;
   beginDrawing(room);
   return true;
 }
@@ -406,7 +449,7 @@ function botStartDrawing(room) {
   room.botDrawTimer.unref?.();
 }
 
-// 机器人猜词：它也不知道答案，从水牌里瞎猜，偶尔蒙对
+// 机器人猜词：从通用词库里瞎猜，偶尔蒙对
 function scheduleBotGuess(room) {
   const round = room.round;
   const delay = 7000 + Math.random() * 16000;
@@ -414,11 +457,11 @@ function scheduleBotGuess(room) {
     if (!rooms.has(room.code) || room.phase !== 'drawing' || room.round !== round) return;
     const bot = room.players.get(BOT_ID);
     if (!bot) return;
-    const pool = WORDS;
-    submitGuess(room, bot, pick(pool));
+    submitGuess(room, bot, pick(WORDS));
   }, delay);
   room.botGuessTimer.unref?.();
 }
+
 
 function endRound(room, why) {
   if (room.phase !== 'drawing') return;

@@ -237,9 +237,10 @@ function showOptions(words, round) {
   wrap.className = 'row';
   wrap.style.flexWrap = 'wrap';
   wrap.style.justifyContent = 'center';
-  words.forEach((w) => {
+  words.forEach((o) => {
+    const w = o.w;
     const b = document.createElement('button');
-    b.textContent = w;
+    b.innerHTML = w + ' <small style="opacity:.6">' + (o.c || '') + '</small>';
     b.style.margin = '4px';
     b.onclick = () => {
       ws.send(JSON.stringify({ t: 'pick', word: w }));
@@ -276,7 +277,7 @@ function applyState(s) {
       if (lastPhase !== 'draw-me') setTimeout(() => overlay.classList.add('hide'), 2200);
       lastPhase = 'draw-me';
     } else {
-      hintEl.textContent = `第 ${s.round} 轮，${s.wordLen} 个字，加油猜`;
+      hintEl.textContent = `第 ${s.round} 轮，${s.cat ? s.cat + "，" : ""}${s.wordLen} 个字，加油猜`;
       lastPhase = 'guess';
     }
   } else if (s.phase === 'picking') {
