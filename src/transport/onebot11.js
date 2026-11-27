@@ -19,6 +19,8 @@
 // 本文件是「已实现」的框架层：连接/重连/动作调用/事件归一化全部可用，
 // 上层（core/router.js）只消费归一化后的 message 事件。
 import { EventEmitter } from 'node:events';
+import fs from 'node:fs';
+import path from 'node:path';
 import { escapeCqText } from '../lib/utils.js';
 
 /** 重连退避序列（ms），超过序列长度后保持最后一个值。 */
@@ -59,6 +61,26 @@ export function normalizeSegments(message) {
       return { type: 'text', data: { text: escapeCqText(seg.data?.text ?? '') } };
     }
     return seg;
+  });
+}
+
+/**
+ * 协议端跑在容器里时读不到宿主路径（SnowLuma/NapCat 只挂自己的数据卷），
+ * 把指向本地文件的 image/record 段统一转成 base64:// 再发。
+ */
+export function inlineLocalFiles(segments) {
+  if (process.platform === 'win32') return segments;
+  return segments.map((seg) => {
+    const file = seg?.data?.file;
+    if ((seg?.type !== 'image' && seg?.type !== 'record') || typeof file !== 'string' || !file) return seg;
+    if (!path.isAbsolute(file)) return seg;
+    try {
+      if (!fs.existsSync(file)) return seg;
+      if (fs.statSync(file).size > 8 * 1024 * 1024) return seg;
+      return { ...seg, data: { ...seg.data, file: 'base64://' + fs.readFileSync(file).toString('base64') } };
+    } catch {
+      return seg;
+    }
   });
 }
 
@@ -352,7 +374,7 @@ export class OneBot11Client extends EventEmitter {
 
   /** 发群消息。message 接受字符串或段数组；replyToMessageId 可选（引用回复）；atUserIds 可一次 @ 多人。 */
   async sendGroupMessage(groupId, message, { replyToMessageId = null, atUserId = null, atUserIds = null } = {}) {
-    const segments = normalizeSegments(message);
+    const segments = inlineLocalFiles(normalizeSegments(message));
     const out = [];
     if (replyToMessageId != null && String(replyToMessageId) !== '') out.push(segReply(replyToMessageId));
     const ats = [];
@@ -367,7 +389,7 @@ export class OneBot11Client extends EventEmitter {
 
   /** 发私聊消息。message 接受字符串或段数组；replyToMessageId 可选（引用回复）。 */
   async sendPrivateMessage(userId, message, { replyToMessageId = null } = {}) {
-    const segments = normalizeSegments(message);
+    const segments = inlineLocalFiles(normalizeSegments(message));
     const out = [];
     if (replyToMessageId != null && String(replyToMessageId) !== '') out.push(segReply(replyToMessageId));
     out.push(...segments);
