@@ -7,7 +7,9 @@ config.json
 state/
 *.bak
 *.bak-*
-snowluma/
+snowluma/pkg/
+snowluma/start-snowluma.bat
+snowluma/snowluma.log
 snowluma-webui.cmd
 breeze-api-key.txt
 *.key

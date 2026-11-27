@@ -1,0 +1,4 @@
+@echo off
+rem 复制为 snowluma-webui.cmd，填上 SnowLuma WebUI 的账号密码（这个文件不要提交到仓库）
+set "SNOW_USER=admin"
+set "SNOW_PASS=改成你的密码"
