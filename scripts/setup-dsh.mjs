@@ -269,6 +269,15 @@ function installProfileBundleDependency() {
 log(`DSH_HOME=${DSH_HOME} profile=${PROFILE}`);
 installPresets();
 ensureCordisPatch();
+// 0.2 的 Linux / web profile 只认 profile 补丁里的行内 preset；同时把
+// persona 里的 {{cwd}} 清掉（0.2 只注册 provider/model，残留会让整轮失败）
+try {
+  const { applyPresetPatch } = await import('./install-presets-patch.mjs');
+  const res = applyPresetPatch({ dshHome: DSH_HOME, profile: PROFILE, repo: REPO });
+  log(`cordis.patch.yml：preset 行内定义 ${res.action}`);
+} catch (error) {
+  log(`cordis.patch.yml：preset 行内定义失败（${error?.message ?? error}），可单独跑 scripts/install-presets-patch.mjs`);
+}
 ensureProfileManifest();
 installPlugin();
 installProfileBundleDependency();
