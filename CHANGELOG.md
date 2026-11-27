@@ -6,6 +6,10 @@
 - 日志与错误文案统一为「协议端」，不再把 NapCat 写死；`start.bat` 在 SnowLuma 模式下跳过 QQ 扫描与 NapCat 启动，只等待/注入协议端。
 - README 与 `config.example.json` 改为 SnowLuma 优先，NapCat 保留为可选方案。
 
+### 修复
+
+- **Linux / Docker 协议端发不出语音**：合成好的音频现在按 `base64://` 发送（协议端在容器里读不到宿主路径）；`social.voice.backend` 误留 `breeze` 且没有 key 时会直接报缺 key，不再排队等额度。
+
 # 更新日志（Changelog）
 
 本文件按版本记录 NimuQDock-dsh 的功能与修复，**面向用户**：只写用户能感知的变化；

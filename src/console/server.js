@@ -1492,7 +1492,14 @@ export function startConsoleServer({ port, token, deps }) {
             } else if (!fs.existsSync(file)) {
               return sendJson(res, { error: '文件不存在：' + file }, 400);
             }
-            const segs = [{ type: 'record', data: { file } }];
+            let recordFile = file;
+                        try {
+                          if (process.platform !== 'win32' && fs.existsSync(file) && !/^[a-z][a-z0-9+.-]*:\/\//i.test(file)) {
+                            const buf = fs.readFileSync(file);
+                            if (buf.length > 0 && buf.length <= 8 * 1024 * 1024) recordFile = 'base64://' + buf.toString('base64');
+                          }
+                        } catch {}
+                        const segs = [{ type: 'record', data: { file: recordFile } }];
             const r = target.kind === 'group'
               ? await bot.sendGroupMessage(target.id, segs, { replyToMessageId: body.reply_to_message_id ?? null })
               : await bot.sendPrivateMessage(target.id, segs, { replyToMessageId: body.reply_to_message_id ?? null });
