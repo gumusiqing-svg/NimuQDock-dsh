@@ -127,7 +127,7 @@ function buildOptions(word, n = 5) {
 
 const normWord = (s) => String(s).toLowerCase().replace(/[\s，。！？、,.!?~～…—\-_/\\'"“”‘’()（）[\]【】]+/g, '');
 
-const ROUND_MS = 90_000;
+const ROUND_MS = Number(process.env.DRAW_ROUND_MS ?? 90_000);
 const REVEAL_MS = 2_500;
 const IDLE_ROOM_MS = 6 * 3600_000;
 
@@ -211,7 +211,115 @@ function nextDrawer(room) {
   return next.id;
 }
 
-function startRound(room) {
+// —— 出题：在线生成词库（智谱 glm-4-flash），带缓存与离线兜底 ——
+const WORD_KEY_FILE = process.env.DRAW_KEY_FILE ?? '/opt/nimuqdock/vision-api-key.txt';
+const WORD_AI = {
+  baseUrl: process.env.DRAW_AI_BASE ?? 'https://open.bigmodel.cn/api/paas/v4',
+  model: process.env.DRAW_AI_MODEL ?? 'glm-4-flash',
+};
+const WORD_CACHE_FILE = path.join(HERE, 'words-cache.json');
+const WORD_TTL_MS = 30 * 60_000;
+let wordCache = { at: 0, items: [] };
+let wordInflight = null;
+
+function loadWordCache() {
+  try {
+    const j = JSON.parse(fs.readFileSync(WORD_CACHE_FILE, 'utf8'));
+    if (Array.isArray(j.items) && j.items.length) {
+      wordCache = { at: Number(j.at) || 0, items: j.items.filter((w) => typeof w === 'string') };
+    }
+  } catch {}
+}
+
+function saveWordCache() {
+  try {
+    fs.writeFileSync(WORD_CACHE_FILE, JSON.stringify({ at: wordCache.at, items: wordCache.items }));
+  } catch {}
+}
+
+async function fetchAiWords(count = 12) {
+  const key = fs.readFileSync(WORD_KEY_FILE, 'utf8').trim();
+  const cat = pick(['成语', '风景', '物品', '行为', '动物', '食物', '运动', '自然现象', '人物', '交通工具']);
+  const prompt = `出 ${count} 个「你画我猜」的词，这次偏「${cat}」这一类的多，也可以掺一点别的类型。
+要求：每个 2~4 个字、具体、能画出来、生活里常见；不要重复；不要带解释。
+只输出 JSON：{"words":["词1","词2"]}`;
+  const r = await fetch(`${WORD_AI.baseUrl}/chat/completions`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' },
+    body: JSON.stringify({
+      model: WORD_AI.model,
+      messages: [
+        { role: 'system', content: '你是出题人，只输出严格 JSON，不要多余的话。' },
+        { role: 'user', content: prompt },
+      ],
+      temperature: 0.9,
+      max_tokens: 400,
+    }),
+    signal: AbortSignal.timeout(15000),
+  });
+  if (!r.ok) throw new Error(`ai http ${r.status}: ${(await r.text()).slice(0, 200)}`);
+  const j = await r.json();
+  const txt = String(j?.choices?.[0]?.message?.content ?? '');
+  const m = txt.match(/\{[\s\S]*\}/);
+  if (!m) throw new Error('ai 返回没有 JSON');
+  const obj = JSON.parse(m[0]);
+  return (Array.isArray(obj.words) ? obj.words : [])
+    .map((w) => String(w).trim())
+    .filter((w) => w.length >= 2 && w.length <= 5);
+}
+
+async function ensureWords(force = false) {
+  const fresh = Date.now() - wordCache.at < WORD_TTL_MS;
+  if (!force && fresh && wordCache.items.length >= 8) return wordCache.items;
+  if (wordInflight) return wordInflight;
+  wordInflight = (async () => {
+    try {
+      const got = await fetchAiWords(12);
+      const merged = [...got, ...wordCache.items].filter((w, i, a) => a.indexOf(w) === i).slice(0, 240);
+      wordCache = { at: Date.now(), items: merged };
+      console.log(`[draw] 在线出题：新来 ${got.length} 个词，词库共 ${merged.length} 个（例：${got.slice(0,5).join("/")}）`);
+      saveWordCache();
+      return wordCache.items;
+    } catch (e) {
+      console.log('[draw] 在线出题失败，用本地词库兜底：', e?.message ?? e);
+      wordCache.at = Date.now() - WORD_TTL_MS + 60_000; // 1 分钟后再试
+      return wordCache.items;
+    } finally {
+      wordInflight = null;
+    }
+  })();
+  return wordInflight;
+}
+
+async function drawWords(n = 5) {
+  const items = await ensureWords();
+  const pool = items.length >= n ? items : [...items, ...WORDS];
+  const out = [];
+  let guard = 0;
+  while (out.length < n && guard < 200) {
+    guard += 1;
+    const w = pick(pool);
+    if (!out.includes(w)) out.push(w);
+  }
+  return out;
+}
+
+function pickDrawable(n = 5) {
+  const keys = Object.keys(DOODLES);
+  const out = [];
+  let guard = 0;
+  while (out.length < n && guard < 300) {
+    guard += 1;
+    const w = pick(keys);
+    if (!out.includes(w)) out.push(w);
+  }
+  return out;
+}
+
+loadWordCache();
+ensureWords().catch(() => {});
+
+async function startRound(room) {
   clearTimeout(room.timer);
   clearTimeout(room.revealTimer);
   clearTimeout(room.botGuessTimer);
@@ -227,29 +335,51 @@ function startRound(room) {
   room.drawerId = nextDrawer(room) || humans[0].id;
   const drawer = room.players.get(room.drawerId);
   const botDraws = Boolean(drawer?.isBot);
-  const bank = botDraws ? Object.keys(DOODLES) : WORDS;
-  let word = '';
-  if (!botDraws && room.used.size === 0 && room.seedWord) word = room.seedWord;
-  for (let i = 0; i < 40; i += 1) {
-    if (word && !room.used.has(word)) break;
-    word = pick(bank);
-    if (!room.used.has(word)) break;
-  }
-  if (room.used.size >= bank.length - 3) room.used.clear();
-  room.used.add(word);
-  room.word = word;
-  room.options = buildOptions(word);
+  const options = botDraws ? pickDrawable(5) : await drawWords(5);
+  room.options = options;
+  room.word = '';
   room.strokes = [];
-  room.phase = 'drawing';
-  room.endAt = now() + ROUND_MS;
+  room.phase = 'picking';
+  room.endAt = 0;
   broadcast(room, { t: 'clear' });
   broadcastState(room);
-  sys(room, `第 ${room.round} 轮：${drawer?.name ?? '?'} 画，其他人抢答（90 秒，${[...word].length} 个字）。`);
-  sys(room, `这轮在 5 个里：${room.options.join(' / ')}`);
+  sys(room, `第 ${room.round} 轮：${drawer?.name ?? '?'} 画，其他人准备抢答。`);
+  if (botDraws) {
+    room.word = pick(options);
+    beginDrawing(room);
+    return;
+  }
+  if (drawer?.ws && drawer.ws.readyState === 1) {
+    drawer.ws.send(JSON.stringify({ t: 'options', round: room.round, words: options }));
+  } else {
+    // 画手不在线就别卡住：随机定一个词，直接开画
+    room.word = pick(options);
+    beginDrawing(room);
+  }
+}
+
+function beginDrawing(room) {
+  if (!room.word) return;
+  room.phase = 'drawing';
+  room.endAt = now() + ROUND_MS;
+  broadcastState(room);
+  sys(room, `开始画了：${[...room.word].length} 个字，抢答。`);
   room.timer = setTimeout(() => endRound(room, '时间到'), ROUND_MS);
   room.timer.unref?.();
-  if (botDraws) botStartDrawing(room);
+  const drawer = room.players.get(room.drawerId);
+  if (drawer?.isBot) botStartDrawing(room);
   else scheduleBotGuess(room);
+}
+
+// 画手选词：只有画手本人收到这 5 个候选
+function chooseWord(room, player, word) {
+  if (room.phase !== 'picking') return false;
+  if (player.id !== room.drawerId) return false;
+  const w = String(word ?? '').trim();
+  if (!w || !(room.options ?? []).includes(w)) return false;
+  room.word = w;
+  beginDrawing(room);
+  return true;
 }
 
 // 机器人画手：把笔画一段段发出去，看起来像在画
@@ -276,18 +406,16 @@ function botStartDrawing(room) {
   room.botDrawTimer.unref?.();
 }
 
-// 机器人猜词：在 5 个选项里挑，偶尔挑错，像真人
+// 机器人猜词：它也不知道答案，从水牌里瞎猜，偶尔蒙对
 function scheduleBotGuess(room) {
   const round = room.round;
-  const delay = 6000 + Math.random() * 12000;
+  const delay = 7000 + Math.random() * 16000;
   room.botGuessTimer = setTimeout(() => {
     if (!rooms.has(room.code) || room.phase !== 'drawing' || room.round !== round) return;
     const bot = room.players.get(BOT_ID);
     if (!bot) return;
-    const opts = room.options ?? [room.word];
-    const wrong = opts.filter((w) => w !== room.word);
-    const text = Math.random() < 0.55 ? room.word : pick(wrong.length ? wrong : opts);
-    submitGuess(room, bot, text);
+    const pool = WORDS;
+    submitGuess(room, bot, pick(pool));
   }, delay);
   room.botGuessTimer.unref?.();
 }
@@ -455,6 +583,10 @@ wss.on('connection', (ws, req) => {
       submitGuess(room, player, msg.text);
       return;
     }
+    if (msg.t === 'pick') {
+      chooseWord(room, player, msg.word);
+      return;
+    }
     if (msg.t === 'start') {
       if (room.phase === 'drawing') return;
       startRound(room);
@@ -473,6 +605,9 @@ wss.on('connection', (ws, req) => {
         if (room.phase === 'drawing' && player.id === room.drawerId) {
           sys(room, '画手掉线了，这轮作废。');
           endRound(room, '画手掉线');
+        } else if (room.phase === 'picking' && player.id === room.drawerId) {
+          room.word = pick(room.options ?? WORDS);
+          beginDrawing(room);
         }
       }, 8000).unref?.();
     }

@@ -214,6 +214,8 @@ function connect(name) {
       overlayWord.textContent = '答案是：' + m.word;
       overlayText.textContent = m.why || '';
       startBtn.style.display = '';
+    } else if (m.t === 'options') {
+      showOptions(m.words, m.round);
     } else if (m.t === 'error') {
       overlayText.textContent = m.text;
     } else if (m.t === 'kicked') {
@@ -225,6 +227,29 @@ function connect(name) {
     overlayText.textContent = '连接断开，刷新页面重进。';
     isDrawer = false;
   };
+}
+
+function showOptions(words, round) {
+  overlay.classList.remove('hide');
+  overlayWord.textContent = '第 ' + round + ' 轮：选一个词来画';
+  overlayText.innerHTML = '';
+  const wrap = document.createElement('div');
+  wrap.className = 'row';
+  wrap.style.flexWrap = 'wrap';
+  wrap.style.justifyContent = 'center';
+  words.forEach((w) => {
+    const b = document.createElement('button');
+    b.textContent = w;
+    b.style.margin = '4px';
+    b.onclick = () => {
+      ws.send(JSON.stringify({ t: 'pick', word: w }));
+      overlayText.textContent = '开始画吧：' + w;
+      setTimeout(() => overlay.classList.add('hide'), 500);
+    };
+    wrap.appendChild(b);
+  });
+  overlayText.appendChild(wrap);
+  startBtn.style.display = 'none';
 }
 
 let lastPhase = '';
@@ -254,6 +279,19 @@ function applyState(s) {
       hintEl.textContent = `第 ${s.round} 轮，${s.wordLen} 个字，加油猜`;
       lastPhase = 'guess';
     }
+  } else if (s.phase === 'picking') {
+    if (isDrawer) {
+      if (lastPhase !== 'picking') {
+        overlay.classList.remove('hide');
+        overlayWord.textContent = '正在出题…';
+        overlayText.textContent = '';
+      }
+    } else {
+      overlay.classList.add('hide');
+      hintEl.textContent = '第 ' + s.round + ' 轮，对方在选词…';
+    }
+    startBtn.style.display = 'none';
+    lastPhase = 'picking';
   } else if (s.phase === 'lobby') {
     overlay.classList.remove('hide');
     overlayWord.textContent = '';
