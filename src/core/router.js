@@ -93,7 +93,11 @@ export class Router {
     this.drift = new Map();
     this.lastWakeSig = new Map();
     this.pendingFriends = new Map();   // key -> 上一轮唤醒的未读签名（去重）
-    this.captions = new Map();           // key -> 漂移计数：连续自我贬低/道歉腔超阈值 → 下轮纠偏
+    this.captions = new Map();
+    this.stickerBudget = { count: 0, reset: 0 }; // 表情收集节流（每小时上限）
+    this.stickerSeen = new Map();               // file -> 毫秒时间戳，避免同图重复下载
+    this.imageBufCache = new Map();             // file -> { buf, mime, at }，收集与看图共用
+           // key -> 漂移计数：连续自我贬低/道歉腔超阈值 → 下轮纠偏
     this.suppressedTurns = new Set();    // sessionId：维护回合（上下文轮换写摘要）的输出不发群
     this.rotation = null;                // 上下文轮换器（main.js 装配；null = 不轮换）
   }
@@ -146,6 +150,9 @@ export class Router {
     if (isSelf) {
       return;
     }
+
+    // 2c) 表情收集：群里的图都下载看一眼，由她自己判断喜不喜欢（不依赖是否被叫醒）
+    if (msg.kind === 'group') this.collectStickers(msg).catch(() => {});
 
     // 3) 段解析（@ → 群名片；reply → 「引用对象 + 原文」；图片 → DSH 视觉部分）
     const { textContent, plainContent, imageParts, quoteTargetIsSelf } = await this.parseSegments(msg);
@@ -465,12 +472,75 @@ export class Router {
     return cap;
   }
 
+  /**
+   * 表情收集：群里的图片逐张下载，交给视觉模型打喜好分（like），再决定收不收。
+   * 背景执行、节流（每小时上限 + 每张间隔 1.2s），从不抛错。
+   */
+  async collectStickers(msg) {
+    if (this.cfg.stickers?.enabled === false) return;
+    const imgs = (msg.segments ?? []).filter((s) => s?.type === 'image' && s.data?.file);
+    if (!imgs.length) return;
+    const now = Date.now();
+    if (now > this.stickerBudget.reset) {
+      this.stickerBudget = { count: 0, reset: now + 3_600_000 };
+    }
+    const perHour = Number(this.cfg.stickers?.collectPerHour ?? 200);
+    for (const seg of imgs) {
+      if (this.stickerBudget.count >= perHour) return;
+      const file = String(seg.data.file);
+      const seen = this.stickerSeen.get(file);
+      if (seen && now - seen < 600_000) continue;
+      if (this.stickerSeen.size > 500) this.stickerSeen.clear();
+      this.stickerSeen.set(file, now);
+      this.stickerBudget.count += 1;
+      await this.ingestOneSticker(seg.data, msg);
+      await new Promise((r) => setTimeout(r, 1200));
+    }
+  }
+
+  /** 下载单张群图 → 入库（入库内部会做去重与识图）。 */
+  async ingestOneSticker(data, msg) {
+    try {
+      const res = await this.bot.action('get_image', { file: data.file });
+      const buf = await imageBufferFromGetImage(res, {
+        maxBytes: this.cfg.stickers?.maxBytes ?? 8 * 1024 * 1024,
+      });
+      if (!buf?.length) return;
+      const mime = sniffImageMime(buf);
+      if (!mime) return;
+      this.imageBufCache.set(String(data.file), { buf, mime, at: Date.now() });
+      if (this.imageBufCache.size > 80) {
+        const first = [...this.imageBufCache.keys()][0];
+        this.imageBufCache.delete(first);
+      }
+      const r = await ingestGroupImage({
+        buf,
+        mime,
+        groupId: msg.convId,
+        senderId: msg.userId,
+        senderName: msg.senderName,
+        messageId: msg.messageId,
+      });
+      if (r?.kept) {
+        this.log(`表情包入库 ${r.id} 喜欢=${r.like ?? '-'} 标签[${(r.tags ?? []).join('、')}]`);
+      }
+    } catch (e) {
+      this.log('表情包收图失败:', e?.message ?? e);
+    }
+  }
+
   /** 图片段 → DSH image part（get_image 解析字节 → 嗅探 mime → base64）。失败/超限返回 null。 */
   async resolveImagePart(data, msg) {
     if (!this.cfg.vision?.enabled) return null;
     try {
       const file = data?.file ?? '';
       if (!file) return null;
+      const cached = this.imageBufCache.get(String(file));
+      if (cached && Date.now() - cached.at < 300_000) {
+        const part = { type: 'image', mediaType: cached.mime, data: cached.buf.toString('base64'), name: 'qq-image' };
+        Object.defineProperty(part, 'buf', { value: cached.buf, enumerable: false });
+        return part;
+      }
       const res = await this.bot.action('get_image', { file });
       // 解析字节：优先本地缓存文件（get_image 返回的绝对路径），再 URL（本地/QQ CDN 白名单）、base64
       const buf = await imageBufferFromGetImage(res, {

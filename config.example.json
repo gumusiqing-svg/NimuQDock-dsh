@@ -103,6 +103,8 @@
     "visionBackend": "ollama",
     "visionBaseUrl": "https://open.bigmodel.cn/api/paas/v4",
     "visionModel": "glm-4v-flash",
-    "visionApiKeyFile": ""
+    "visionApiKeyFile": "",
+    "likeThreshold": 0.55,
+    "collectPerHour": 200
   }
 }

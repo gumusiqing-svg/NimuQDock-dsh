@@ -100,7 +100,7 @@ async function caption(buf, mime) {
         apiKeyFile: c.visionApiKeyFile,
         options: { temperature: 0, num_predict: 200 },
       },
-      prompt: `这是一张聊天表情包。只输出 JSON：{"desc":"一句话描述画面","text":"图上的文字，没有就空字符串","tags":["最多4个中文情绪或主题标签"],"safe":true}。标签从这些里选：无语、笑死、搞笑、摆烂、可爱、傲娇、生气、疑惑、震惊、委屈、摸鱼、干饭、睡觉、点赞、害羞、白眼、打招呼、哭、怒、广告、低俗。safe 表示是否适合群聊（广告/色情/血腥/恐怖为 false）。`,
+      prompt: `你是群聊里的女生「小鲸鱼」，正在翻群友发的表情包，判断自己会不会想收藏这张。只输出 JSON：{"desc":"一句话描述画面","text":"图上的文字，没有就空字符串","tags":["最多4个中文情绪或主题标签"],"safe":true,"like":0.0,"why":"一句话说明为什么想用/不想用"}。like 是 0~1 的喜好分：0.9+ 太可爱/太欠/太有梗，想马上用；0.6~0.8 不错可以留着；0.3~0.5 一般；0.2 以下 无感、广告、截图、别人的聊天记录。判断标准是「像不像你会发的表情」，不是「好不好看」。标签从这些里选：无语、笑死、搞笑、摆烂、可爱、傲娇、生气、疑惑、震惊、委屈、摸鱼、干饭、睡觉、点赞、害羞、白眼、打招呼、哭、怒、广告、低俗。safe 表示是否适合群聊（广告/色情/血腥/恐怖为 false）。`,
       images: [{ base64: prepped.buf.toString('base64'), mime: prepped.mime }],
       json: true,
       timeoutMs: Number(c.visionTimeoutMs ?? 20000),
@@ -113,6 +113,8 @@ async function caption(buf, mime) {
       text: String(o.text ?? '').slice(0, 40),
       tags: Array.isArray(o.tags) ? o.tags.map((t) => String(t).trim()).filter(Boolean).slice(0, 5) : [],
       safe: o.safe !== false,
+      like: Number.isFinite(Number(o.like)) ? Math.max(0, Math.min(1, Number(o.like))) : null,
+      why: String(o.why ?? "").slice(0, 60),
     };
   } catch {
     return null;
@@ -158,8 +160,11 @@ async function ingestImage({ buf, mime, source = 'group', url = '', groupId = ''
   // 识图失败（模型不可用/额度/格式）不等于这张图没用：先收下并留「未识别」标签，
   // 真正的广告/低俗仍由模型判定后丢弃。
   const drop = Boolean(info) && (info.safe === false || DROP_RE.test(hay));
-  const score = info ? scoreOf(info, selfImage) : 0.6;
-  const keep = !drop && score >= c.keepScore;
+  // 优先用她自己给的喜好分（like）；模型没给就退回标签权重。
+  const like = info?.like ?? null;
+  const score = like != null ? Math.min(1.5, like) : (info ? scoreOf(info, selfImage) : 0.6);
+  const likeThreshold = Number(c.likeThreshold ?? 0.55);
+  const keep = !drop && score >= (like != null ? likeThreshold : c.keepScore);
 
   const item = {
     id,
@@ -169,6 +174,8 @@ async function ingestImage({ buf, mime, source = 'group', url = '', groupId = ''
     text: info?.text ?? '',
     selfImage,
     score,
+    like,
+    why: info?.why ?? '',
     favorite: keep && (selfImage || score >= 0.85),
     addedAt: new Date().toISOString(),
     lastUsedAt: 0,
@@ -186,7 +193,7 @@ async function ingestImage({ buf, mime, source = 'group', url = '', groupId = ''
     index.items[id] = item;
     writeIndex(index);
     curate();
-    return { id, kept: true, tags: item.tags, score, selfImage };
+    return { id, kept: true, tags: item.tags, score, like, selfImage };
   }
   // 没收的也记一笔，避免重复识图浪费算力（file 只留 inbox，每天清理会删）
   index.items[id] = { ...item, score, dropped: drop ? 'unsafe-or-ad' : 'low-score' };
