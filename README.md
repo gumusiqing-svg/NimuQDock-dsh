@@ -8,8 +8,8 @@
 
 **把 DeepSeek Harness 的 AI 停靠进 QQ 的对接坞 · 带人格引擎的仿真群友：心情、精力、记忆，像真人一样潜水与参与**
 
-[![GitHub stars](https://img.shields.io/github/stars/NimuStudio/NimuQDock-dsh?style=flat-square&label=Stars&color=b48ccd)](https://github.com/NimuStudio/NimuQDock-dsh)
-[![License](https://img.shields.io/github/license/NimuStudio/NimuQDock-dsh?style=flat-square&label=License&color=b48ccd)](https://github.com/NimuStudio/NimuQDock-dsh/blob/main/LICENSE)
+[![GitHub stars](https://img.shields.io/github/stars/gumusiqing-svg/NimuQDock-dsh?style=flat-square&label=Stars&color=b48ccd)](https://github.com/gumusiqing-svg/NimuQDock-dsh)
+[![License](https://img.shields.io/github/license/gumusiqing-svg/NimuQDock-dsh?style=flat-square&label=License&color=b48ccd)](https://github.com/gumusiqing-svg/NimuQDock-dsh/blob/main/LICENSE)
 [![Node](https://img.shields.io/badge/Node-%E2%89%A522.13-6aa055?style=flat-square)](https://nodejs.org)
 [![DeepSeek Harness](https://img.shields.io/badge/DeepSeek%20Harness-0.2.1--rc.2-f6f4f7?style=flat-square&labelColor=2a2430&color=b48ccd)](https://github.com/deepseek-ai/deepseek-harness)
 [![NapCat](https://img.shields.io/badge/QQ-NapCat%20OneBot%20v11-6aa055?style=flat-square)](https://github.com/NapNeko/NapCatQQ)
@@ -26,8 +26,8 @@
 
 | 方式 | 链接 | 说明 |
 |---|---|---|
-| **exe（图形安装器，约 30 MB）** | [GitHub Releases](https://github.com/NimuStudio/NimuQDock-dsh/releases/latest) | 自动检测本机组件，勾选要装的 DSH / NapCat / 判断模型 |
-| **国内加速**（推荐） | [gh-proxy 直链](https://gh-proxy.com/https://github.com/NimuStudio/NimuQDock-dsh/releases/latest/download/NimuQDock-dsh-latest-setup.exe) | 固定文件名，始终指向最新版 |
+| **exe（图形安装器，约 30 MB）** | [GitHub Releases](https://github.com/gumusiqing-svg/NimuQDock-dsh/releases/latest) | 自动检测本机组件，勾选要装的 DSH / NapCat / 判断模型 |
+| **国内加速**（推荐） | [gh-proxy 直链](https://gh-proxy.com/https://github.com/gumusiqing-svg/NimuQDock-dsh/releases/latest/download/NimuQDock-dsh-latest-setup.exe) | 固定文件名，始终指向最新版 |
 | **zip 完整离线包** | Releases 页面的 Assets | 内置 0.6B 模型与推理引擎，解压即用，适合网络不好 |
 
 > 安装器下载 NapCat、推理引擎、判断模型时会自动走国内镜像；只有 exe 本身需要走上面的加速链接。
@@ -116,7 +116,7 @@ flowchart TB
 
 ## 一键安装（Windows）
 
-去 [Releases](https://github.com/NimuStudio/NimuQDock-dsh/releases/latest) 下载安装包（含全部依赖，无需 npm install）：
+去 [Releases](https://github.com/gumusiqing-svg/NimuQDock-dsh/releases/latest) 下载安装包（含全部依赖，无需 npm install）：
 
 | 方式 | 大小 | 操作 |
 |---|---|---|
@@ -353,7 +353,7 @@ npm run test-onebot      # NapCat 连接
 
 ## 讨论
 
-💬 有问题或想交流？欢迎来 [GitHub Discussions](https://github.com/NimuStudio/NimuQDock-dsh/discussions) 聊聊。
+💬 有问题或想交流？欢迎来 [GitHub Discussions](https://github.com/gumusiqing-svg/NimuQDock-dsh/discussions) 聊聊。
 
 加入 **Nimu Studio 用户交流群**：QQ 群 `1097466590`（或加作者 QQ `2998827169`），一起交流、反馈、催更。
 

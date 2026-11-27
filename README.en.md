@@ -8,8 +8,8 @@
 
 **Dock DeepSeek Harness AI into QQ · A simulated group friend powered by a persona engine — with mood, energy and memory, it dives low and joins in like a real person**
 
-[![GitHub stars](https://img.shields.io/github/stars/NimuStudio/NimuQDock-dsh?style=flat-square&label=Stars&color=b48ccd)](https://github.com/NimuStudio/NimuQDock-dsh)
-[![License](https://img.shields.io/github/license/NimuStudio/NimuQDock-dsh?style=flat-square&label=License&color=b48ccd)](https://github.com/NimuStudio/NimuQDock-dsh/blob/main/LICENSE)
+[![GitHub stars](https://img.shields.io/github/stars/gumusiqing-svg/NimuQDock-dsh?style=flat-square&label=Stars&color=b48ccd)](https://github.com/gumusiqing-svg/NimuQDock-dsh)
+[![License](https://img.shields.io/github/license/gumusiqing-svg/NimuQDock-dsh?style=flat-square&label=License&color=b48ccd)](https://github.com/gumusiqing-svg/NimuQDock-dsh/blob/main/LICENSE)
 [![Node](https://img.shields.io/badge/Node-%E2%89%A522.13-6aa055?style=flat-square)](https://nodejs.org)
 [![DeepSeek Harness](https://img.shields.io/badge/DeepSeek%20Harness-0.1.1--rc.2-f6f4f7?style=flat-square&labelColor=2a2430&color=b48ccd)](https://github.com/deepseek-ai/deepseek-harness)
 [![NapCat](https://img.shields.io/badge/QQ-NapCat%20OneBot%20v11-6aa055?style=flat-square)](https://github.com/NapNeko/NapCatQQ)
@@ -95,7 +95,7 @@ flowchart TB
 
 ## One-click install (Windows)
 
-Skip the manual setup: grab an installer from the [Releases](https://github.com/NimuStudio/NimuQDock-dsh/releases) page (all dependencies included, no `npm install` needed):
+Skip the manual setup: grab an installer from the [Releases](https://github.com/gumusiqing-svg/NimuQDock-dsh/releases) page (all dependencies included, no `npm install` needed):
 
 | Way | Steps |
 |---|---|
@@ -273,7 +273,7 @@ npm run test-onebot      # NapCat connection
 
 ## Discussion
 
-💬 Questions or want to chat? Head over to [GitHub Discussions](https://github.com/NimuStudio/NimuQDock-dsh/discussions).
+💬 Questions or want to chat? Head over to [GitHub Discussions](https://github.com/gumusiqing-svg/NimuQDock-dsh/discussions).
 
 Join the **Nimu Studio user group**: QQ group `1097466590` (or add the author on QQ `2998827169`) to chat, give feedback and follow updates.
 

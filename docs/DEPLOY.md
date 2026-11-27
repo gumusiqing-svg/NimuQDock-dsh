@@ -7,7 +7,7 @@
 ### 方式 A：一键安装包（推荐新手）
 
 1. 安装 [Node.js](https://nodejs.org)（≥ 22.13，LTS 即可）
-2. 到 [Releases](https://github.com/NimuStudio/NimuQDock-dsh/releases) 下载最新版 `NimuQDock-dsh-vX.Y.Z-setup.exe`
+2. 到 [Releases](https://github.com/gumusiqing-svg/NimuQDock-dsh/releases) 下载最新版 `NimuQDock-dsh-vX.Y.Z-setup.exe`
 3. 双击 → 选安装目录 → 自动解压并运行安装向导
    - 向导会自动：检查 Node / 生成 config.json / **自动安装并启动 DeepSeek Harness**（锁版本）/ **自动下载解压 NapCat**（国内镜像加速）
 4. 安装 QQ 客户端（[im.qq.com](https://im.qq.com)），用机器人 QQ 号扫码登录 NapCat
@@ -20,7 +20,7 @@
 ### 方式 B：源码方式（推荐开发者）
 
 ```bash
-git clone https://github.com/NimuStudio/NimuQDock-dsh.git
+git clone https://github.com/gumusiqing-svg/NimuQDock-dsh.git
 cd NimuQDock-dsh
 npm install
 copy config.example.json config.json   # Linux/macOS 用 cp

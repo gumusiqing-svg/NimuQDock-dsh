@@ -137,8 +137,8 @@ jobs:
           fi
           printf '%s\n' \
             '' '---' '' '### 下载' '' \
-            '- **国内加速（推荐）**：https://gh-proxy.com/https://github.com/NimuStudio/NimuQDock-dsh/releases/latest/download/NimuQDock-dsh-latest-setup.exe' \
-            '- **GitHub 原链**：https://github.com/NimuStudio/NimuQDock-dsh/releases/latest' \
+            '- **国内加速（推荐）**：https://gh-proxy.com/https://github.com/gumusiqing-svg/NimuQDock-dsh/releases/latest/download/NimuQDock-dsh-latest-setup.exe' \
+            '- **GitHub 原链**：https://github.com/gumusiqing-svg/NimuQDock-dsh/releases/latest' \
             '- **zip 完整离线包**：见下方 Assets（内置 0.6B 判断模型，适合网络不好或想开箱即用）' \
             '' '> `...-latest-setup.exe` 是每次发版自动更新的固定文件名，链接不会过期。' \
             '> 安装器下载 NapCat / 推理引擎 / 判断模型时也会自动走国内镜像。' \
