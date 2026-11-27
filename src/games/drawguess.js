@@ -1,9 +1,13 @@
 /**
  * 你画我猜 · 主持人模式（P0）
  *
- * 机器人不画、不猜，只做主持人：出题、私聊告诉画的人、计时、判分、报答案。
+ * 两种模式：
+ *  - bot：机器人自己画图发到群里，大家猜（不需要加好友，默认）
+ *  - players：机器人当主持人，私聊画手发词，其他人猜（需要至少 2 个好友在群里）
  * 状态机是确定性的，不靠大模型，所以快、稳、便宜。
  */
+import { generateImage, imageGenConfig } from '../lib/image-gen.js';
+
 const WORDS = [
   '太阳','月亮','彩虹','雪人','雨伞','气球','蛋糕','冰淇淋','西瓜','苹果',
   '香蕉','葡萄','猫','狗','兔子','熊猫','大象','长颈鹿','企鹅','章鱼',
@@ -65,7 +69,8 @@ export class DrawGuess {
       .filter((m) => String(m.user_id) !== selfId)          // 别把自己选成画手
       .filter((m) => friends.size === 0 || friends.has(String(m.user_id)))  // 只挑能私聊的
       .map((m) => ({ id: String(m.user_id), name: m.card || m.nickname || String(m.user_id) }));
-    if (players.length < 2) {
+    const mode = this.resolveMode(players);
+    if (mode === 'players' && players.length < 2) {
       await this.sender.notify(key, `群里能玩的人不够（不算我自己只有 ${players.length} 个），先攒点人再玩。`);
       return;
     }
@@ -80,14 +85,32 @@ export class DrawGuess {
       timer: null,
       word: '',
       drawer: null,
+      mode,
+      botName: this.cfg?.persona?.name || '小鲸鱼',
     };
     this.games.set(key, g);
-    await this.sender.notify(key, `你画我猜开始（${players.length} 人）。规则：我私聊告诉一个人画什么，其他人直接发猜的词；猜中 +10 分，画的人 +5 分，90 秒一轮。`);
+    if (mode === 'bot') {
+      await this.sender.notify(key, `你画我猜开始（${players.length} 人在场）。规则：我画，你们直接发猜的词；猜中 +10 分，90 秒一轮。`);
+    } else {
+      await this.sender.notify(key, `你画我猜开始（${players.length} 人）。规则：我私聊告诉一个人画什么，其他人直接发猜的词；猜中 +10 分，画的人 +5 分，90 秒一轮。`);
+    }
     await this.nextRound(g);
+  }
+
+  /** 选模式：显式配置优先，auto 时有 2 个以上可私聊的人就真人画，否则自己画。 */
+  resolveMode(players) {
+    const want = String(this.cfg?.games?.draw?.mode ?? 'auto').toLowerCase();
+    if (want === 'bot') return 'bot';
+    if (want === 'players') return 'players';
+    return players.length >= 2 ? 'players' : 'bot';
   }
 
   async nextRound(g) {
     if (g.timer) clearTimeout(g.timer);
+    if (g.mode === 'bot') {
+      await this.botRound(g, 0);
+      return;
+    }
     let word = pick(WORDS);
     for (let i = 0; i < 20 && g.used.has(word); i += 1) word = pick(WORDS);
     g.used.add(word);
@@ -116,6 +139,39 @@ export class DrawGuess {
     g.timer.unref?.();
   }
 
+  /** 机器人自己画：生成图发群 → 开始计时。 */
+  async botRound(g, attempt) {
+    if (this.games.get(g.key) !== g) return;
+    let word = pick(WORDS);
+    for (let i = 0; i < 20 && g.used.has(word); i += 1) word = pick(WORDS);
+    g.used.add(word);
+    g.word = word;
+    g.round += 1;
+    g.drawer = { id: String(this.bot.selfId ?? ''), name: g.botName };
+    const gen = imageGenConfig(this.cfg);
+    try {
+      const { buf } = await generateImage({
+        cfg: gen,
+        prompt: `儿童简笔画，白底黑线，只画一个「${word}」，画面干净，不要文字，不要标题，不要边框`,
+      });
+      await this.bot.sendGroupMessage(g.groupId, [
+        { type: 'image', data: { file: `base64://${buf.toString('base64')}` } },
+        { type: 'text', data: { text: `第 ${g.round} 轮，我画你猜：猜猜这是什么？（90 秒）` } },
+      ]);
+    } catch (e) {
+      this.log(`[game] 画图失败：${e?.message ?? e}`);
+      if (attempt < 1) {
+        await this.botRound(g, attempt + 1);
+        return;
+      }
+      await this.sender.notify(g.key, `这轮画不出来（${e?.message ?? e}），先跳过吧。发 /game 1 skip 继续。`);
+      return;
+    }
+    g.endAt = Date.now() + 90_000;
+    g.timer = setTimeout(() => this.timeout(g), 90_000);
+    g.timer.unref?.();
+  }
+
   async timeout(g) {
     if (this.games.get(g.key) !== g) return;
     g.silentRounds = (g.silentRounds ?? 0) + 1;
@@ -134,18 +190,20 @@ export class DrawGuess {
     if (!g) return false;
     const guess = norm(text);
     if (!guess || guess.length > 20) return false;
-    if (g.drawer && String(g.drawer.id) === String(userId)) return false; // 画手不能猜
+    if (g.mode !== 'bot' && g.drawer && String(g.drawer.id) === String(userId)) return false; // 画手不能猜
     const target = norm(g.word);
     // 允许「是眼镜吧」「眼镜！」这种带前后缀的猜法，但别让整句话都被当成答案
     const hit = guess === target || (guess.includes(target) && guess.length <= target.length + 2);
     if (!hit) return false;
     const prev = g.scores.get(String(userId)) ?? 0;
     g.scores.set(String(userId), prev + 10);
-    const drawerPrev = g.scores.get(String(g.drawer.id)) ?? 0;
-    g.scores.set(String(g.drawer.id), drawerPrev + 5);
+    if (g.mode !== 'bot') {
+      const drawerPrev = g.scores.get(String(g.drawer.id)) ?? 0;
+      g.scores.set(String(g.drawer.id), drawerPrev + 5);
+    }
     if (g.timer) clearTimeout(g.timer);
     g.silentRounds = 0;
-    await this.sender.notify(g.key, `${name} 猜中了「${g.word}」！+10（画手 ${g.drawer.name} +5）`);
+    await this.sender.notify(g.key, g.mode === 'bot' ? `${name} 猜中了「${g.word}」！+10` : `${name} 猜中了「${g.word}」！+10（画手 ${g.drawer.name} +5）`);
     await this.nextRound(g);
     return true;
   }

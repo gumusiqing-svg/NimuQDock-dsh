@@ -37,6 +37,17 @@
   "security": {
     "interceptNotify": true
   },
+  "imageGen": {
+    "backend": "openai",
+    "baseUrl": "https://open.bigmodel.cn/api/paas/v4",
+    "model": "cogview-3-flash",
+    "apiKeyFile": "",
+    "size": "1024x1024",
+    "timeoutMs": 60000
+  },
+  "games": {
+    "draw": { "mode": "auto" }
+  },
   "vision": {
     "enabled": true,
     "maxImageBytes": 8388608,
