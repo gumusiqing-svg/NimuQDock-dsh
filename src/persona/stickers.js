@@ -14,6 +14,7 @@ import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { readJsonSafe } from '../lib/utils.js';
 import { chat } from '../lib/model-api.js';
+import { prepareForVision } from '../lib/image-prep.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const APP_ROOT = path.resolve(__dirname, '..', '..');
@@ -89,6 +90,7 @@ function sniffExt(buf) {
 async function caption(buf, mime) {
   const c = conf();
   try {
+    const prepped = prepareForVision(buf, mime || 'image/png');
     const raw = await chat({
       cfg: {
         backend: c.visionBackend ?? 'ollama',
@@ -99,7 +101,7 @@ async function caption(buf, mime) {
         options: { temperature: 0, num_predict: 200 },
       },
       prompt: `这是一张聊天表情包。只输出 JSON：{"desc":"一句话描述画面","text":"图上的文字，没有就空字符串","tags":["最多4个中文情绪或主题标签"],"safe":true}。标签从这些里选：无语、笑死、搞笑、摆烂、可爱、傲娇、生气、疑惑、震惊、委屈、摸鱼、干饭、睡觉、点赞、害羞、白眼、打招呼、哭、怒、广告、低俗。safe 表示是否适合群聊（广告/色情/血腥/恐怖为 false）。`,
-      images: [{ base64: buf.toString('base64'), mime: mime || 'image/png' }],
+      images: [{ base64: prepped.buf.toString('base64'), mime: prepped.mime }],
       json: true,
       timeoutMs: Number(c.visionTimeoutMs ?? 20000),
     });
@@ -153,14 +155,16 @@ async function ingestImage({ buf, mime, source = 'group', url = '', groupId = ''
   const info = await caption(buf, mime);
   const hay = `${info?.desc ?? ''} ${info?.text ?? ''} ${(info?.tags ?? []).join(' ')}`;
   const selfImage = SELF_RE.test(hay);
-  const drop = !info || info.safe === false || DROP_RE.test(hay);
-  const score = scoreOf(info, selfImage);
+  // 识图失败（模型不可用/额度/格式）不等于这张图没用：先收下并留「未识别」标签，
+  // 真正的广告/低俗仍由模型判定后丢弃。
+  const drop = Boolean(info) && (info.safe === false || DROP_RE.test(hay));
+  const score = info ? scoreOf(info, selfImage) : 0.6;
   const keep = !drop && score >= c.keepScore;
 
   const item = {
     id,
     ext,
-    tags: [...new Set([...(info?.tags ?? []), ...(extraTags ?? [])])].slice(0, 6),
+    tags: [...new Set([...(info?.tags ?? []), ...(info ? [] : ['未识别']), ...(extraTags ?? [])])].slice(0, 6),
     desc: info?.desc ?? '',
     text: info?.text ?? '',
     selfImage,
