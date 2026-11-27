@@ -2,6 +2,9 @@
 
 本文档说明如何在**全新电脑**从零部署 NimuQDock-dsh，以及如何从旧电脑**迁移**到新电脑。
 
+> **协议端说明（v0.7.1）**：桥接只认 OneBot v11，SnowLuma 与 NapCat 都能用。本文件描述的 exe 安装向导目前仍默认安装 NapCat；用 SnowLuma 的请照 `snowluma/README.md` 配置，并在 `config.json` 写 `"protocol": "snowluma"`（默认值）。
+
+
 ## 一、从零部署（全新电脑）
 
 ### 方式 A：一键安装包（推荐新手）
