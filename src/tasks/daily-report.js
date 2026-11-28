@@ -2,6 +2,7 @@
 // 依赖：node:fs / node:path / fetch（Node 22+ 自带）
 import fs from 'node:fs';
 import path from 'node:path';
+import { chat } from '../lib/model-api.js';
 
 const TZ_OFFSET_MS = 8 * 60 * 60 * 1000; // 北京时间固定 +08:00，无夏令时
 
@@ -25,6 +26,11 @@ const DEFAULTS = {
   consoleUrl: 'http://127.0.0.1:3100',
   tokenFile: '', // 空则按 state/persona/<key>/agent-token 推
   voiceMaxChars: 120,
+  voiceStyle: 'openai',
+  voiceModel: 'glm-4-flash',
+  voiceBaseUrl: 'https://open.bigmodel.cn/api/paas/v4',
+  voiceApiKeyFile: '/opt/nimuqdock/vision-api-key.txt',
+  voiceTemp: 0.9,
 };
 
 function shDate(now = new Date()) {
@@ -124,11 +130,69 @@ async function resolveOwner(bot, opts, log) {
   return '';
 }
 
+const VOICE_ANGLES = [
+  '阴阳怪气地提醒他钱包该动了',
+  '摆烂式自嘲，说自己快饿死了',
+  '假装无所谓，其实在催充值',
+  '抬杠：这点钱还想让我闭嘴？',
+  '威胁罢工：再不打钱我就不说话了',
+  '点名群主，损他一句再要饭',
+];
+
 function speakLine(b, opts) {
   const n = Math.round(b.total);
   if (!b.available || b.total < opts.poorThreshold) return `群主，余额就剩${n}块了，打钱。`;
   if (b.total < opts.minBalance) return `余额还剩${n}块，差不多得了，赶紧充。`;
   return `余额还有${n}块，暂时还够花。`;
+}
+
+// 语音台词交给模型现编，失败/超时才退回模板
+async function writeVoiceLine(b, opts, log) {
+  const fallback = speakLine(b, opts);
+  const angle = VOICE_ANGLES[Math.floor(Math.random() * VOICE_ANGLES.length)];
+  const money = `${b.symbol}${b.total.toFixed(2)}`;
+  const mood =
+    !b.available || b.total < opts.poorThreshold
+      ? '余额已经见底，你要开始要饭了，可以喊群主打钱'
+      : b.total < opts.minBalance
+        ? '余额不多了，你在抱怨、催充值'
+        : '余额还够花，你就是随口提一嘴，带点炫耀';
+  const system = '你就是群聊里那只嘴毒的小鲸鱼：贴吧老哥腔，短句，阴阳怪气，不解释、不道歉、不卖萌。';
+  const prompt = [
+    `账户余额：${money}（${mood}）。`,
+    `这一轮的语气偏向：${angle}。`,
+    '现在你要给群友发一条**语音**台词。要求：不超过 25 个汉字，口语化，像真人说话；',
+    '不要表情符号、不要引号、不要括号、不要 emoji、不要换行、不要解释，只输出这一句话本身。',
+  ].join('');
+  try {
+    const raw = await chat({
+      cfg: {
+        backend: opts.voiceStyle,
+        baseUrl: opts.voiceBaseUrl,
+        model: opts.voiceModel,
+        apiKeyFile: opts.voiceApiKeyFile,
+      },
+      system,
+      prompt,
+      temperature: Math.max(0, Math.min(1, Number(opts.voiceTemp) || 0.9)),
+      maxTokens: 120,
+      timeoutMs: 20000,
+    });
+    let line = String(raw ?? '')
+      .replace(/^[\u0022\u0027\u201c\u201d\u2018\u2019\s]+|[\u0022\u0027\u201c\u201d\u2018\u2019\s]+$/g, '')
+      .replace(/[\u000d\u000a]+/g, ' ')
+      .replace(/[\u0028\uFF08][^\u0029\uFF09]*[\u0029\uFF09]/g, '')
+      .replace(/[*_`#>]/g, '')
+      .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, '')
+      .trim();
+    if (!line || line.length < 4) throw new Error('模型没给出有效台词');
+    if (line.length > 40) line = line.slice(0, 40);
+    log?.(`[daily] 语音台词（模型）：${line}`);
+    return line;
+  } catch (e) {
+    log?.(`[daily] 语音台词模型失败，用模板兜底：${e?.message ?? e}`);
+    return fallback;
+  }
 }
 
 async function sendVoice(opts, line, log) {
@@ -219,7 +283,7 @@ export function startDailyReport({ bot, cfg, log, stateDir }) {
       if (!text.includes('查询失败')) {
         if (beg && opts.voice !== false && b) {
           try {
-            await sendVoice(opts, speakLine(b, opts), log);
+            await sendVoice(opts, await writeVoiceLine(b, opts, log), log);
           } catch (e) {
             log?.('[daily] 语音准备失败：' + (e?.message ?? e));
           }
