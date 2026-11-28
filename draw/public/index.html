@@ -261,7 +261,7 @@ function applyState(s) {
   s.players.forEach((p) => {
     const d = document.createElement('div');
     d.className = 'player' + (p.id === s.drawerId && s.phase === 'drawing' ? ' drawer' : '') + (p.id === meId ? ' me' : '');
-    d.innerHTML = `<span>${p.name}${p.online ? '' : '（离开）'}${p.id === s.drawerId && s.phase === 'drawing' ? ' ✏️' : ''}</span><span>${p.score}</span>`;
+    d.innerHTML = `<span>${p.name}${p.id === 'bot' ? ' 🐋' : ''}${p.online ? '' : '（离开）'}${p.id === s.drawerId && s.phase === 'drawing' ? ' ✏️' : ''}</span><span>${p.score}</span>`;
     playersEl.appendChild(d);
   });
   document.getElementById('count').textContent = s.players.filter((p) => p.online).length + ' 人在线';
@@ -296,7 +296,18 @@ function applyState(s) {
   } else if (s.phase === 'lobby') {
     overlay.classList.remove('hide');
     overlayWord.textContent = '';
-    overlayText.textContent = '等大家进来…';
+    overlayText.innerHTML = '';
+    const tip = document.createElement('div');
+    tip.textContent = '等大家进来…';
+    overlayText.appendChild(tip);
+    const botBtn = document.createElement('button');
+    botBtn.className = s.withBot ? '' : 'ghost';
+    botBtn.style.marginTop = '8px';
+    botBtn.textContent = s.withBot ? '🐋 小鲸鱼在场（点我请它走）' : '🐋 小鲸鱼不在（点我拉它进来）';
+    botBtn.onclick = () => {
+      ws.send(JSON.stringify({ t: 'bot', on: !s.withBot }));
+    };
+    overlayText.appendChild(botBtn);
     startBtn.style.display = '';
     lastPhase = 'lobby';
   } else if (s.phase === 'reveal') {

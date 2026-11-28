@@ -158,7 +158,17 @@ function roomCode() {
   return s;
 }
 
-function createRoom({ groupKey = '', seedWord = '' } = {}) {
+function addBot(room) {
+  room.withBot = true;
+  room.players.set(BOT_ID, { id: BOT_ID, name: BOT_NAME, score: 0, ws: null, online: true, isBot: true });
+}
+
+function removeBot(room) {
+  room.withBot = false;
+  room.players.delete(BOT_ID);
+}
+
+function createRoom({ groupKey = '', seedWord = '', withBot = true } = {}) {
   const code = roomCode();
   const room = {
     code,
@@ -176,7 +186,8 @@ function createRoom({ groupKey = '', seedWord = '' } = {}) {
     players: new Map(), // id -> {id,name,score,ws,online}
     strokes: [], // 当前这轮已经画的东西（重连时回放）
   };
-  room.players.set(BOT_ID, { id: BOT_ID, name: BOT_NAME, score: 0, ws: null, online: true, isBot: true });
+  room.withBot = withBot !== false;
+  if (room.withBot) addBot(room);
   rooms.set(code, room);
   return room;
 }
@@ -196,6 +207,7 @@ function publicState(room, forId) {
     word: forId && forId === room.drawerId ? room.word : '',
     wordLen: room.word ? [...room.word].length : 0,
     cat: room.phase === 'picking' ? '' : room.cat || '',
+    withBot: Boolean(room.withBot),
   };
 }
 
@@ -624,7 +636,7 @@ const server = http.createServer(async (req, res) => {
     try {
       payload = body ? JSON.parse(body) : {};
     } catch {}
-    const room = createRoom({ groupKey: String(payload.groupKey ?? ''), seedWord: String(payload.seedWord ?? '') });
+    const room = createRoom({ groupKey: String(payload.groupKey ?? ''), seedWord: String(payload.seedWord ?? ''), withBot: payload.withBot !== false });
     res.writeHead(200, { 'content-type': 'application/json' });
     res.end(JSON.stringify({ code: room.code }));
     return;
@@ -692,6 +704,18 @@ wss.on('connection', (ws, req) => {
       return;
     }
     if (!player) return;
+    if (msg.t === 'bot') {
+      if (room.phase !== 'lobby') {
+        ws.send(JSON.stringify({ t: 'chat', from: '', text: '开局了就别改了，等这局结束再切。' }));
+        return;
+      }
+      const on = Boolean(msg.on);
+      if (on && !room.withBot) addBot(room);
+      if (!on && room.withBot) removeBot(room);
+      sys(room, on ? '小鲸鱼加入游戏，它会画也会猜。' : '小鲸鱼退出，这局纯人类玩。');
+      broadcastState(room);
+      return;
+    }
     if (msg.t === 'stroke' && player.id === room.drawerId && room.phase === 'drawing') {
       const s = msg.seg;
       if (!s || !Number.isFinite(s.x1)) return;

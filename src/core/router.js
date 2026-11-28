@@ -1198,11 +1198,13 @@ export class Router {
       await this.sender.notify(key, '你画我猜：/game 1 start 开一局，然后点我发的链接进房间。');
       return;
     }
+    // 开局前可以在房间里自己决定要不要小鲸鱼；指令里也能直接说「不带」
+    const withBot = !/不带|不要小鲸鱼|noai|no-bot/i.test(String(cmdText || ''));
     try {
       const r = await fetch(`${api}/api/rooms`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ groupKey: key }),
+        body: JSON.stringify({ groupKey: key, withBot }),
         signal: AbortSignal.timeout(8000),
       });
       const j = await r.json();
@@ -1212,6 +1214,9 @@ export class Router {
       await this.sender.notify(key, [
         `画板房间开好了：${url}`,
         `房间号 ${j.code}，点开就能进；人齐了点「开始」，第一个进去的人先画。`,
+        withBot
+          ? '房间里有「🐋 小鲸鱼」开关，不想让它玩就在开始前点一下。'
+          : '这局没叫小鲸鱼；想让它在，房间里点「🐋」就能拉进来。',
         '（手机浏览器也能画，微信/QQ 内置浏览器打不开就复制到系统浏览器）',
       ].join('\n'));
     } catch (e) {
