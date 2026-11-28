@@ -20,6 +20,11 @@ const DEFAULTS = {
   timeoutMs: 15000,
   retryMinutes: 10,
   maxTries: 3,
+  voice: true, // 播报时顺便发一条语音
+  voiceKey: '', // 空则用 group:<groupId>
+  consoleUrl: 'http://127.0.0.1:3100',
+  tokenFile: '', // 空则按 state/persona/<key>/agent-token 推
+  voiceMaxChars: 120,
 };
 
 function shDate(now = new Date()) {
@@ -99,6 +104,44 @@ function formatMessage(b, opts) {
   return { text: lines.join('\n'), beg };
 }
 
+function speakLine(b, opts) {
+  const n = Math.round(b.total);
+  if (!b.available || b.total < opts.poorThreshold) return `群主，余额就剩${n}块了，打钱。`;
+  if (b.total < opts.minBalance) return `余额还剩${n}块，差不多得了，赶紧充。`;
+  return `余额还有${n}块，暂时还够花。`;
+}
+
+async function sendVoice(opts, line, log) {
+  try {
+    const key = String(opts.voiceKey || `group:${opts.groupId}`);
+    const tokenFile = opts.tokenFile || `/opt/nimuqdock/bridge/state/persona/${encodeURIComponent(key)}/agent-token`;
+    let token = '';
+    try {
+      token = fs.readFileSync(tokenFile, 'utf8').trim();
+    } catch {}
+    if (!token) {
+      log?.('[daily] 语音跳过：找不到会话令牌');
+      return;
+    }
+    const text = String(line).slice(0, Number(opts.voiceMaxChars) || 120);
+    const res = await fetch(`${opts.consoleUrl.replace(/\/+$/, '')}/agent/v1/send_voice`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ key, token, text }),
+      signal: AbortSignal.timeout(180000),
+    });
+    const json = await res.json().catch(() => ({}));
+    if (json?.reason === 'voice_exhausted') {
+      log?.('[daily] 语音额度用完，只发了文字');
+      return;
+    }
+    if (json?.sent?.length) log?.(`[daily] 语音已发送：${json.file ?? ''}`);
+    else log?.('[daily] 语音没发出去：' + JSON.stringify(json).slice(0, 120));
+  } catch (e) {
+    log?.('[daily] 语音失败：' + (e?.message ?? e));
+  }
+}
+
 export function startDailyReport({ bot, cfg, log, stateDir }) {
   const opts = { ...DEFAULTS, ...(cfg?.social?.dailyReport ?? {}) };
   if (!String(opts.ownerQQ ?? '').trim()) opts.ownerQQ = String(cfg?.ownerQQ ?? '').trim();
@@ -151,6 +194,14 @@ export function startDailyReport({ bot, cfg, log, stateDir }) {
       const mid = Array.isArray(r) ? r[0] : r?.message_id;
       log?.(`[daily] 已发送到群 ${opts.groupId}（message_id=${mid ?? '?'}）`);
       if (!text.includes('查询失败')) {
+        if (opts.voice !== false) {
+          try {
+            const b2 = await fetchBalance(opts);
+            await sendVoice(opts, speakLine(b2, opts), log);
+          } catch (e) {
+            log?.('[daily] 语音准备失败：' + (e?.message ?? e));
+          }
+        }
         const s = loadState();
         s.lastSentDay = day;
         s.lastSentAt = Date.now();
