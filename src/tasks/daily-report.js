@@ -92,9 +92,9 @@ function formatMessage(b, opts) {
   let beg = false;
   if (!b.available || b.total < opts.poorThreshold) {
     beg = Boolean(String(opts.ownerQQ ?? '').trim());
-    lines.push(beg ? '群主，没钱了。打钱，不然我罢工。' : '账户见底了，不加钱就摆烂。');
+    lines.push(beg ? '群主，打钱。别装死。' : '账户见底了 摆烂了');
   } else if (b.total < opts.minBalance) {
-    lines.push('余额快没了，看着办。');
+    lines.push('就这点余额 差不多得了');
   }
   return { text: lines.join('\n'), beg };
 }
