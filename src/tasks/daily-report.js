@@ -20,7 +20,7 @@ const DEFAULTS = {
   timeoutMs: 15000,
   retryMinutes: 10,
   maxTries: 3,
-  voice: true, // 播报时顺便发一条语音
+  voice: true, // 只在「要饭」那条（余额见底）时才发语音
   voiceKey: '', // 空则用 group:<groupId>
   consoleUrl: 'http://127.0.0.1:3100',
   tokenFile: '', // 空则按 state/persona/<key>/agent-token 推
@@ -174,8 +174,9 @@ export function startDailyReport({ bot, cfg, log, stateDir }) {
     const day = dayKey();
     let text;
     let beg = false;
+    let b = null;
     try {
-      const b = await fetchBalance(opts);
+      b = await fetchBalance(opts);
       const msg = formatMessage(b, opts);
       text = msg.text;
       beg = msg.beg;
@@ -194,10 +195,9 @@ export function startDailyReport({ bot, cfg, log, stateDir }) {
       const mid = Array.isArray(r) ? r[0] : r?.message_id;
       log?.(`[daily] 已发送到群 ${opts.groupId}（message_id=${mid ?? '?'}）`);
       if (!text.includes('查询失败')) {
-        if (opts.voice !== false) {
+        if (beg && opts.voice !== false && b) {
           try {
-            const b2 = await fetchBalance(opts);
-            await sendVoice(opts, speakLine(b2, opts), log);
+            await sendVoice(opts, speakLine(b, opts), log);
           } catch (e) {
             log?.('[daily] 语音准备失败：' + (e?.message ?? e));
           }
