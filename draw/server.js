@@ -520,10 +520,10 @@ async function visionGuess({ png, cat, len, avoid }) {
   return guess;
 }
 
-// 一轮里让机器人看 3 次画：越到后面画得越全
+// 一轮里让机器人看 2 次画：30 秒和 50 秒各一次
 function scheduleBotGuess(room) {
   const round = room.round;
-  const at = String(process.env.DRAW_GUESS_AT ?? '11000,25000,40000').split(',').map(Number).filter(Boolean);
+  const at = String(process.env.DRAW_GUESS_AT ?? '30000,50000').split(',').map(Number).filter(Boolean);
   for (const delay of at) {
     const timer = setTimeout(() => botTryGuess(room, round).catch((e) => {
       console.log('[draw] 机器人识图失败：', e?.message ?? e);
