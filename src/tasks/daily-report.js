@@ -88,7 +88,7 @@ async function fetchBalance(opts) {
   };
 }
 
-function formatMessage(b, opts) {
+function formatMessage(b, opts, targetQQ) {
   const money = (n) => `${b.symbol}${n.toFixed(2)}`;
   const lines = [
     '【DeepSeek 余额】' + hhmm(),
@@ -96,12 +96,32 @@ function formatMessage(b, opts) {
   ];
   let beg = false;
   if (!b.available || b.total < opts.poorThreshold) {
-    beg = Boolean(String(opts.ownerQQ ?? '').trim());
+    beg = Boolean(targetQQ);
     lines.push(beg ? '群主，打钱。别装死。' : '账户见底了 摆烂了');
   } else if (b.total < opts.minBalance) {
     lines.push('就这点余额 差不多得了');
   }
   return { text: lines.join('\n'), beg };
+}
+
+// 找群主：显式配置 > 群成员列表里的 owner > 管理员 > config.ownerQQ
+async function resolveOwner(bot, opts, log) {
+  const fixed = String(opts.ownerQQ ?? '').trim();
+  if (fixed) return fixed;
+  try {
+    const r = await bot.action?.('get_group_member_list', { group_id: String(opts.groupId) });
+    const list = Array.isArray(r) ? r : (Array.isArray(r?.data) ? r.data : Array.isArray(r?.value) ? r.value : []);
+    const owner = list.find((m) => m?.role === 'owner');
+    if (owner?.user_id) return String(owner.user_id);
+    const admin = list.find((m) => m?.role === 'admin');
+    if (admin?.user_id) {
+      log?.('[daily] 没找到群主，改 @ 管理员');
+      return String(admin.user_id);
+    }
+  } catch (e) {
+    log?.('[daily] 查询群主失败：' + (e?.message ?? e));
+  }
+  return '';
 }
 
 function speakLine(b, opts) {
@@ -144,7 +164,6 @@ async function sendVoice(opts, line, log) {
 
 export function startDailyReport({ bot, cfg, log, stateDir }) {
   const opts = { ...DEFAULTS, ...(cfg?.social?.dailyReport ?? {}) };
-  if (!String(opts.ownerQQ ?? '').trim()) opts.ownerQQ = String(cfg?.ownerQQ ?? '').trim();
   if (opts.enabled === false) {
     log?.('[daily] 余额播报已关闭');
     return { stop() {} };
@@ -175,9 +194,12 @@ export function startDailyReport({ bot, cfg, log, stateDir }) {
     let text;
     let beg = false;
     let b = null;
+    let targetQQ = '';
     try {
       b = await fetchBalance(opts);
-      const msg = formatMessage(b, opts);
+      const needBeg = !b.available || b.total < opts.poorThreshold;
+      targetQQ = needBeg ? await resolveOwner(bot, opts, log) : '';
+      const msg = formatMessage(b, opts, targetQQ);
       text = msg.text;
       beg = msg.beg;
       if (catchUp) text = text.replace('【DeepSeek 余额】', '【DeepSeek 余额·补发】');
@@ -190,7 +212,7 @@ export function startDailyReport({ bot, cfg, log, stateDir }) {
       const r = await bot.sendGroupMessage(
         opts.groupId,
         [{ type: 'text', data: { text } }],
-        beg ? { atUserIds: [String(opts.ownerQQ)] } : {},
+        beg ? { atUserIds: [String(targetQQ)] } : {},
       );
       const mid = Array.isArray(r) ? r[0] : r?.message_id;
       log?.(`[daily] 已发送到群 ${opts.groupId}（message_id=${mid ?? '?'}）`);
