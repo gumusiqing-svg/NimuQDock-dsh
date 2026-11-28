@@ -15,6 +15,8 @@ const DEFAULTS = {
   keyFile: '/opt/nimuqdock/deepseek-key.txt',
   fallbackCredentials: '/opt/nimuqdock/bridge/.dsh/.credentials.yaml',
   minBalance: 10,
+  poorThreshold: 5, // 低于这个数就 @ 群主要饭
+  ownerQQ: '',
   timeoutMs: 15000,
   retryMinutes: 10,
   maxTries: 3,
@@ -87,13 +89,19 @@ function formatMessage(b, opts) {
     '【DeepSeek 余额】' + hhmm(),
     `账户余额 ${money(b.total)}（充值 ${b.topped.toFixed(2)} · 赠送 ${b.granted.toFixed(2)}）`,
   ];
-  if (!b.available) lines.push('⚠️ 账户当前不可用（余额可能已耗尽）');
-  else if (b.total < opts.minBalance) lines.push('余额不多了，记得充值。');
-  return lines.join('\n');
+  let beg = false;
+  if (!b.available || b.total < opts.poorThreshold) {
+    beg = Boolean(String(opts.ownerQQ ?? '').trim());
+    lines.push(beg ? '群主——又见底了，给我充点吧，我要饭了 🥺' : '账户见底了，该充钱了。');
+  } else if (b.total < opts.minBalance) {
+    lines.push('余额不多了，记得充值。');
+  }
+  return { text: lines.join('\n'), beg };
 }
 
 export function startDailyReport({ bot, cfg, log, stateDir }) {
   const opts = { ...DEFAULTS, ...(cfg?.social?.dailyReport ?? {}) };
+  if (!String(opts.ownerQQ ?? '').trim()) opts.ownerQQ = String(cfg?.ownerQQ ?? '').trim();
   if (opts.enabled === false) {
     log?.('[daily] 余额播报已关闭');
     return { stop() {} };
@@ -122,17 +130,24 @@ export function startDailyReport({ bot, cfg, log, stateDir }) {
   async function sendOnce({ catchUp = false } = {}) {
     const day = dayKey();
     let text;
+    let beg = false;
     try {
       const b = await fetchBalance(opts);
-      text = formatMessage(b, opts);
+      const msg = formatMessage(b, opts);
+      text = msg.text;
+      beg = msg.beg;
       if (catchUp) text = text.replace('【DeepSeek 余额】', '【DeepSeek 余额·补发】');
-      log?.(`[daily] 余额：${b.symbol}${b.total.toFixed(2)} 可用=${b.available}`);
+      log?.(`[daily] 余额：${b.symbol}${b.total.toFixed(2)} 可用=${b.available}${beg ? ' 要饭模式' : ''}`);
     } catch (e) {
       text = `【DeepSeek 余额】查询失败：${e?.message ?? e}（${hhmm()} 播报）`;
       log?.('[daily] 查询失败：' + (e?.message ?? e));
     }
     try {
-      const r = await bot.sendGroupMessage(opts.groupId, [{ type: 'text', data: { text } }]);
+      const r = await bot.sendGroupMessage(
+        opts.groupId,
+        [{ type: 'text', data: { text } }],
+        beg ? { atUserIds: [String(opts.ownerQQ)] } : {},
+      );
       const mid = Array.isArray(r) ? r[0] : r?.message_id;
       log?.(`[daily] 已发送到群 ${opts.groupId}（message_id=${mid ?? '?'}）`);
       if (!text.includes('查询失败')) {
