@@ -1,0 +1,194 @@
+// 每日余额播报：每天北京时间 12:00 在指定群发一条 DeepSeek API 余额
+// 依赖：node:fs / node:path / fetch（Node 22+ 自带）
+import fs from 'node:fs';
+import path from 'node:path';
+
+const TZ_OFFSET_MS = 8 * 60 * 60 * 1000; // 北京时间固定 +08:00，无夏令时
+
+const DEFAULTS = {
+  enabled: true,
+  hour: 12,
+  minute: 0,
+  jitterSec: 45,
+  groupId: 511631229,
+  apiUrl: 'https://api.deepseek.com/user/balance',
+  keyFile: '/opt/nimuqdock/deepseek-key.txt',
+  fallbackCredentials: '/opt/nimuqdock/bridge/.dsh/.credentials.yaml',
+  minBalance: 10,
+  timeoutMs: 15000,
+  retryMinutes: 10,
+  maxTries: 3,
+};
+
+function shDate(now = new Date()) {
+  return new Date(now.getTime() + TZ_OFFSET_MS);
+}
+
+function dayKey(now = new Date()) {
+  const d = shDate(now);
+  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(d.getUTCDate()).padStart(2, '0')}`;
+}
+
+function hhmm(now = new Date()) {
+  const d = shDate(now);
+  return `${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')}`;
+}
+
+// 距离下一个「北京 time hour:minute」还有多少毫秒
+function msUntil(hour, minute, now = new Date()) {
+  const d = shDate(now);
+  const target = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), hour, minute, 0, 0);
+  let diff = target - d.getTime();
+  if (diff <= 0) diff += 24 * 60 * 60 * 1000;
+  return diff;
+}
+
+function readKey(opts) {
+  try {
+    const k = fs.readFileSync(opts.keyFile, 'utf8').trim();
+    if (k) return k;
+  } catch {}
+  try {
+    const text = fs.readFileSync(opts.fallbackCredentials, 'utf8');
+    const m = /DEEPSEEK_API_KEY:\s*(\S+)/.exec(text);
+    if (m) return m[1].trim();
+  } catch {}
+  return '';
+}
+
+async function fetchBalance(opts) {
+  const key = readKey(opts);
+  if (!key) throw new Error('找不到 DeepSeek API key');
+  const res = await fetch(opts.apiUrl, {
+    headers: { authorization: `Bearer ${key}`, accept: 'application/json' },
+    signal: AbortSignal.timeout(opts.timeoutMs),
+  });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const json = await res.json();
+  const infos = Array.isArray(json?.balance_infos) ? json.balance_infos : [];
+  const info = infos.find((i) => i.currency === 'CNY') ?? infos[0] ?? {};
+  const num = (v) => {
+    const n = Number(v);
+    return Number.isFinite(n) ? n : 0;
+  };
+  const symbol = info.currency === 'USD' ? '$' : '¥';
+  return {
+    available: json?.is_available !== false,
+    symbol,
+    total: num(info.total_balance),
+    granted: num(info.granted_balance),
+    topped: num(info.topped_up_balance),
+  };
+}
+
+function formatMessage(b, opts) {
+  const money = (n) => `${b.symbol}${n.toFixed(2)}`;
+  const lines = [
+    '【DeepSeek 余额】' + hhmm(),
+    `账户余额 ${money(b.total)}（充值 ${b.topped.toFixed(2)} · 赠送 ${b.granted.toFixed(2)}）`,
+  ];
+  if (!b.available) lines.push('⚠️ 账户当前不可用（余额可能已耗尽）');
+  else if (b.total < opts.minBalance) lines.push('余额不多了，记得充值。');
+  return lines.join('\n');
+}
+
+export function startDailyReport({ bot, cfg, log, stateDir }) {
+  const opts = { ...DEFAULTS, ...(cfg?.social?.dailyReport ?? {}) };
+  if (opts.enabled === false) {
+    log?.('[daily] 余额播报已关闭');
+    return { stop() {} };
+  }
+
+  const stateFile = path.join(stateDir ?? '.', 'daily-report.json');
+  let timer = null;
+  let stopped = false;
+
+  const loadState = () => {
+    try {
+      return JSON.parse(fs.readFileSync(stateFile, 'utf8')) || {};
+    } catch {
+      return {};
+    }
+  };
+  const saveState = (s) => {
+    try {
+      fs.mkdirSync(path.dirname(stateFile), { recursive: true });
+      fs.writeFileSync(stateFile, JSON.stringify(s, null, 2));
+    } catch (e) {
+      log?.('[daily] 状态写入失败：' + (e?.message ?? e));
+    }
+  };
+
+  async function sendOnce({ catchUp = false } = {}) {
+    const day = dayKey();
+    let text;
+    try {
+      const b = await fetchBalance(opts);
+      text = formatMessage(b, opts);
+      if (catchUp) text = text.replace('【DeepSeek 余额】', '【DeepSeek 余额·补发】');
+      log?.(`[daily] 余额：${b.symbol}${b.total.toFixed(2)} 可用=${b.available}`);
+    } catch (e) {
+      text = `【DeepSeek 余额】查询失败：${e?.message ?? e}（${hhmm()} 播报）`;
+      log?.('[daily] 查询失败：' + (e?.message ?? e));
+    }
+    try {
+      const r = await bot.sendGroupMessage(opts.groupId, [{ type: 'text', data: { text } }]);
+      const mid = Array.isArray(r) ? r[0] : r?.message_id;
+      log?.(`[daily] 已发送到群 ${opts.groupId}（message_id=${mid ?? '?'}）`);
+      if (!text.includes('查询失败')) {
+        const s = loadState();
+        s.lastSentDay = day;
+        s.lastSentAt = Date.now();
+        saveState(s);
+        return true;
+      }
+    } catch (e) {
+      log?.('[daily] 发送失败：' + (e?.message ?? e));
+    }
+    return false;
+  }
+
+  async function runWithRetry() {
+    for (let i = 0; i < opts.maxTries && !stopped; i += 1) {
+      if (await sendOnce()) return;
+      if (i < opts.maxTries - 1) await new Promise((r) => { timer = setTimeout(r, opts.retryMinutes * 60 * 1000); });
+    }
+  }
+
+  function scheduleNext(delayMs) {
+    if (stopped) return;
+    const jitter = Math.floor(Math.random() * Math.max(0, Number(opts.jitterSec) || 0)) * 1000;
+    const wait = Math.max(1000, delayMs + jitter);
+    log?.(`[daily] 下次余额播报：${new Date(Date.now() + wait).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' })}`);
+    timer = setTimeout(async () => {
+      timer = null;
+      await runWithRetry();
+      scheduleNext(msUntil(opts.hour, opts.minute));
+    }, wait);
+  }
+
+  // 启动补发：今天已过播报时间、且当天还没发过
+  const state = loadState();
+  const today = dayKey();
+  const d = shDate();
+  const passed = d.getUTCHours() * 60 + d.getUTCMinutes() >= opts.hour * 60 + opts.minute;
+  if (passed && state.lastSentDay !== today) {
+    log?.('[daily] 今天还没播报过，30 秒后补发');
+    timer = setTimeout(async () => {
+      timer = null;
+      await sendOnce({ catchUp: true });
+      scheduleNext(msUntil(opts.hour, opts.minute));
+    }, 30000);
+  } else {
+    scheduleNext(msUntil(opts.hour, opts.minute));
+  }
+
+  return {
+    stop() {
+      stopped = true;
+      if (timer) clearTimeout(timer);
+      timer = null;
+    },
+    sendNow: () => sendOnce({ catchUp: true }),
+  };
+}

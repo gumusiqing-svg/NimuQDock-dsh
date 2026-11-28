@@ -29,6 +29,7 @@ import { Sender } from './core/sender.js';
 import { startPump } from './core/pump.js';
 import { Rotation } from './core/rotation.js';
 import { startConsoleServer } from './console/server.js';
+import { startDailyReport } from './tasks/daily-report.js';
 import { PersonaStateStore } from './persona/state.js';
 import { MemoryStore } from './persona/memory.js';
 import { TokenStore } from './persona/tokens.js';
@@ -171,6 +172,9 @@ async function main() {
   const bot = new OneBot11Client(cfg.onebot ?? cfg.napcat);
 
   const sender = new Sender({ bot, cfg, log, knownTokens: () => router.knownAgentTokens });
+
+  // 每天北京时间 12:00 在群里播报 DeepSeek API 余额
+  const dailyReport = startDailyReport({ bot, cfg, log, stateDir: STATE_DIR });
 
   // 表情包库：启动时清一次 inbox 残图、跑一次淘汰（库满时按分数/新鲜度收敛）
   try {
@@ -376,6 +380,7 @@ async function main() {
     clearInterval(dshTimer);
     clearInterval(modePoll);
     rotation.stop();
+    dailyReport?.stop?.();
     pumpAbort.abort();
     bot.close();
     saveSessions(sessions.state.sessions);
