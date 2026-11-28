@@ -1,5 +1,5 @@
 ## [0.7.1] - 2026-11-27
-- 新增：每天 12:00（北京时间）自动在群里播报 DeepSeek API 余额（读  或 DSH 凭据，调用 ；可用  改时间/群号/阈值）
+- 新增：每天 12:00（北京时间）自动在群里播报 DeepSeek API 余额（读 `deepseek-key.txt` 或 DSH 凭据，调用 `GET https://api.deepseek.com/user/balance`；可用 `social.dailyReport` 改时间/群号/阈值）
 
 
 ### 新增
