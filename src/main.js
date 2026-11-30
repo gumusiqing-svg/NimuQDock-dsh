@@ -258,17 +258,19 @@ async function main() {
     if (!catalog) return;
     const value = catalog?.result ? unwrap(catalog, 'llm.models') : catalog;
     const groups = value?.groups ?? [];
-    const ids = groups.flatMap((g) => (g.models ?? []).map((m) => m.id));
-    if (ids.length === 0) return;
+    const available = groups.flatMap((g) => (g.models ?? []).map((m) => ({ provider: g.id, model: m.id })));
+    if (available.length === 0) return;
     const want = String(cfg.dsh?.model ?? '').trim();
-    if (want && ids.includes(want)) return;
-    const fallback = value?.default?.model && ids.includes(value.default.model) ? value.default.model : ids[0];
-    const provider = value?.default?.provider || groups[0]?.id || cfg.dsh?.provider || '';
-    log(`⚠️ 配置模型「${want || '(空)'}」不在 DSH 模型目录（可用: ${ids.join(', ')}）→ 自动改用「${fallback}」并写回 config.json`);
-    cfg.dsh = { ...(cfg.dsh ?? {}), model: fallback, provider: provider || cfg.dsh?.provider };
+    const wantProvider = String(cfg.dsh?.provider ?? '').trim();
+    if (available.some((m) => m.model === want && m.provider === wantProvider)) return;
+    const selected = available.find((m) => m.model === want)
+      ?? available.find((m) => m.model === value?.default?.model && m.provider === value?.default?.provider)
+      ?? available[0];
+    log(`⚠️ 配置模型「${wantProvider}/${want || '(空)'}」不在 DSH 模型目录（可用: ${available.map((m) => `${m.provider}/${m.model}`).join(', ')}）→ 自动改用「${selected.provider}/${selected.model}」并写回 config.json`);
+    cfg.dsh = { ...(cfg.dsh ?? {}), model: selected.model, provider: selected.provider };
     try {
       const raw = JSON.parse(fs.readFileSync(CONFIG_FILE, 'utf8'));
-      raw.dsh = { ...(raw.dsh ?? {}), model: fallback, provider: provider || raw.dsh?.provider };
+      raw.dsh = { ...(raw.dsh ?? {}), model: selected.model, provider: selected.provider };
       fs.writeFileSync(CONFIG_FILE, JSON.stringify(raw, null, 2) + '\n', 'utf8');
     } catch (error) {
       log(`  （写回 config.json 失败：${error?.message ?? error}）`);
