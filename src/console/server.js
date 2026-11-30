@@ -1600,6 +1600,15 @@ export function startConsoleServer({ port, token, deps }) {
             return sendJson(res, { ok: true, readSeq: router.readSeqs.get(key) ?? 0 });
           }
           case 'wait': {
+            // 私聊每条新消息都会单独唤醒 agent；当前回合长轮询只会拖慢回复。
+            if (key.startsWith('private:')) {
+              const newMessages = router.unreadSnapshot(key, 30);
+              return sendJson(res, {
+                timeout: newMessages.length === 0,
+                newMessages,
+                note: '私聊不等待下一条消息；请直接回复当前消息或标记已读。',
+              });
+            }
             // 每会话互斥：同一 key 只允许一个在途 wait，防并发长轮询堆积连接/监听器
             if (waitingKeys.has(key)) return sendJson(res, { error: '该会话已有在途等待，请先结束' }, 409);
             waitingKeys.add(key);

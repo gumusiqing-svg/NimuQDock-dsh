@@ -148,6 +148,9 @@ export function buildWakePrompt({ persona, state, memories = [], unread = [], re
   blocks.push('【指向判断】消息里 @ 的是别人（如「@小明 xxx」）＝他们在和别人说话，不是你被叫，别当成找你的；提到你的名字/别名也不等于在叫你。只有 @ 你、直接叫你、引用你的消息、或消息里出现「肥鱼」这个唤醒词（老大设的，出现就算叫你）才是找你。想接话可以主动参与，但不要用「我被 @ 了」的理由抢话。');
   if (style) blocks.push(`【这个群的风格】\n${style}`);
   blocks.push(`【唤醒原因】${REASON_TEXT[reason] ?? reason}`);
+  if (key.startsWith('private:')) {
+    blocks.push('【私聊回复】当前消息已在【未读消息】中。私聊的新消息会自动再次唤醒你；本回合不要调用 qq_wait_for_messages 等待下一条消息。看完就直接回复，或标记已读后结束。');
+  }
   // key+token 必须成对传给发送/状态类工具（qq_send_message / qq_mark_read / qq_set_presence 等）
   if (key) blocks.push(`【会话标识】${key}`);
   if (token) blocks.push(`【会话令牌】${token}`);

@@ -133,13 +133,19 @@ try {
   r = await call('send', { key: otherKey, token: personaTokens.getToken(otherKey), messages: ['hi'] }, 403);
   check('send 白名单外 403', r.status === 403);
 
-  // 6) wait 长轮询：注入新消息后应返回
-  const waitPromise = call('wait', { key: KEY, token: TOKEN, timeout_ms: 15000, quiet_ms: 2000 });
+  // 6) 私聊不能因长轮询拖慢当前回复；群聊仍可等待新消息
+  const privateWaitStart = Date.now();
+  r = await call('wait', { key: KEY, token: TOKEN, timeout_ms: 30000 });
+  check('私聊 wait 立即返回未读', r.status === 200 && r.body.newMessages.some((m) => m.seq === 11) && Date.now() - privateWaitStart < 2000);
+  const groupKey = 'group:999';
+  cfg.allow.groups.push('999');
+  const groupToken = personaTokens.ensureToken(groupKey);
+  const waitPromise = call('wait', { key: groupKey, token: groupToken, timeout_ms: 15000, quiet_ms: 2000 });
   await new Promise((r2) => setTimeout(r2, 500));
-  router.pushUnread(KEY, msg(12, '新的一条'), '新的一条');
+  router.pushUnread(groupKey, msg(12, '新的一条', { kind: 'group', convId: '999' }), '新的一条');
   const waitRes = await waitPromise;
   check('wait 长轮询返回新消息', waitRes.status === 200 && waitRes.body.timeout === false && waitRes.body.newMessages.some((m) => m.seq === 12));
-  const waitTimeout = await call('wait', { key: KEY, token: TOKEN, timeout_ms: 5000, quiet_ms: 5000 });
+  const waitTimeout = await call('wait', { key: groupKey, token: groupToken, timeout_ms: 5000, quiet_ms: 5000 });
   check('wait 超时语义', waitTimeout.body.timeout === true);
 
   // 7) prompt 提示
