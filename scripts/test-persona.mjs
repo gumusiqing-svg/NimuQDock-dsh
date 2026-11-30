@@ -172,6 +172,12 @@ import('../src/persona/memory.js').then(async ({ MemoryStore, extractGrams }) =>
   mem.selectMemories('group:1', '', '', 6, Date.now()); // 触发一次（顺带清理）
   check('过期未用记忆被清理', !mem.query('group:1', '旧话题').some((e) => e.id === old.id));
 
+  const shared = new MemoryStore({ stateDir, cfg: { social: { memory: { sharedAcrossConversations: true, maxEntries: 200 } } } });
+  const sharedEntry = shared.append('group:1', { type: 'member', target: '111', text: '跨会话共享的记忆' });
+  check('群聊与私聊共用长期记忆', shared.query('private:2', '', '111').some((e) => e.id === sharedEntry.id));
+  shared.remove('private:2', sharedEntry.id);
+  check('共享记忆删除同步可见', !shared.query('group:1', '', '111').some((e) => e.id === sharedEntry.id));
+
   console.log('── 6. 参与意愿评分 ──');
   const { computeAttention, computeInterest, computeScore, detectShutdownRequest } = await import('../src/persona/engagement.js');
   const eCfg = { social: { engagement: { wAttention: 2.5, wInterest: 1.5, wEnergy: 1.0, wMood: 0.8, wNoise: 0.6, threshold: 2.0, cooldownMs: 45000 }, defaultPersona: 'full' } };

@@ -37,7 +37,7 @@ export const DEFAULTS = {
     wakeKeywords: [],
     engagement: { wAttention: 2.5, wInterest: 1.8, wEnergy: 1.0, wMood: 0.8, wNoise: 0.6, threshold: 1.7, cooldownMs: 25000 },
     heartbeat: { enabled: true, minIntervalMs: 300000, maxIntervalMs: 900000, idleThresholdMs: 300000, probability: 0.5 },
-    memory: { maxEntries: 200, injectMax: 6, decayDays: 30, recallMax: 3 },
+    memory: { maxEntries: 200, injectMax: 6, decayDays: 30, recallMax: 3, sharedAcrossConversations: false },
     // 上下文轮换（A+C）：闲置边界换会话，交接摘要 + 最近原文接棒。详见 core/rotation.js
     rotation: {
       enabled: true,

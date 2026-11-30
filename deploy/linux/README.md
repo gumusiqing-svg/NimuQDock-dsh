@@ -81,3 +81,7 @@ Windows 的现有 `.bat`、PowerShell 截图和语音路径保持不变。Linux 
 - 留空 `profileBackend` 时跟随 `summarizeBackend`。
 - 摘要只写库（`daily_summaries` 表），不额外占用会话上下文。
 - 手动补跑某一天：`node -e "import('./src/memory/daily.js').then(m=>m.summarizeDay({day:'2026-11-27',cfg:require('./src/config.js').loadConfig()}))"`
+
+## 5. QQ 群聊和私聊共用长期记忆
+
+QQ 消息原文默认都写入同一个 `state/memory/memory.db`。要让手动保存的长期记忆也在所有群聊和私聊中共享，先停止桥接，运行 `node scripts/merge-persona-memory.mjs` 合并旧条目，然后在 `config.json` 设置 `social.memory.sharedAcrossConversations` 为 `true`，再启动桥接。旧的逐会话 `memory.json` 保留，合并后的文件是 `state/persona/shared/memory.json`。会话上下文和短期话题仍分别维护，避免不同聊天的当前对话互相串线。

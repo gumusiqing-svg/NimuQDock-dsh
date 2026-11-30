@@ -62,7 +62,11 @@ export class MemoryStore {
     return path.join(this.dir, sanitizeKey(key), 'topics.json');
   }
   memoryFile(key) {
-    return path.join(this.dir, sanitizeKey(key), 'memory.json');
+    return path.join(this.dir, this.memoryKey(key), 'memory.json');
+  }
+
+  memoryKey(key) {
+    return this.cfg.social?.memory?.sharedAcrossConversations ? 'shared' : sanitizeKey(key);
   }
 
   // ── L1：话题滚动窗口 ─────────────────────────────────────────────────────────
@@ -123,15 +127,16 @@ export class MemoryStore {
 
   // ── L2：人格长期记忆 ─────────────────────────────────────────────────────────
   loadEntries(key) {
-    const cached = this.entryCache.get(key);
+    const cacheKey = this.memoryKey(key);
+    const cached = this.entryCache.get(cacheKey);
     if (cached) return cached;
     const entries = readJsonSafe(this.memoryFile(key), { entries: [] })?.entries ?? [];
-    this.entryCache.set(key, entries);
+    this.entryCache.set(cacheKey, entries);
     return entries;
   }
 
   saveEntries(key, entries) {
-    this.entryCache.set(key, entries);
+    this.entryCache.set(this.memoryKey(key), entries);
     atomicWriteJson(this.memoryFile(key), { entries, updatedAt: Date.now() });
   }
 

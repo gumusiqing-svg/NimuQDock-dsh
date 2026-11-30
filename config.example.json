@@ -81,6 +81,7 @@
       "probability": 0.5
     },
     "memory": {
+      "sharedAcrossConversations": false,
       "maxEntries": 200,
       "injectMax": 6,
       "decayDays": 30,
